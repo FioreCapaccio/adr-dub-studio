@@ -57,7 +57,8 @@ Info probe (const juce::File& f)
     return info;
 }
 
-std::vector<juce::Image> thumbnails (const juce::File& f, double interval, int count, int height, const std::function<void (float)>& progress)
+std::vector<juce::Image> thumbnails (const juce::File& f, double interval, int count, int height, const std::function<void (float)>& progress,
+                                     const std::function<bool()>& stop)
 {
     std::vector<juce::Image> out;
     @autoreleasepool
@@ -73,6 +74,7 @@ std::vector<juce::Image> thumbnails (const juce::File& f, double interval, int c
         const double dur = CMTimeGetSeconds (asset.duration);
         for (int i = 0; i < count; ++i)
         {
+            if (stop && stop()) break;
             const double t = juce::jmin (dur - 0.05, ((double) i + 0.5) * interval);
             NSError* err = nil;
             CGImageRef cg = [gen copyCGImageAtTime: CMTimeMakeWithSeconds (juce::jmax (0.0, t), 600) actualTime: nullptr error: &err];

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <condition_variable>
+#include <mutex>
+
 #include <map>
 #include <array>
 #include <optional>
@@ -963,6 +966,10 @@ private:
     juce::String taskLabel;
     void setTask (const juce::String& label, float p) { { const juce::ScopedLock sl (taskLock); taskLabel = label; } taskProgress = p; }
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
+    // lavori in background ancora in corso: il distruttore li aspetta, altrimenti scriverebbero in un progetto gia' distrutto
+    std::mutex workMutex;
+    std::condition_variable workDone;
+    int workers = 0;
 };
 
 } // namespace fc

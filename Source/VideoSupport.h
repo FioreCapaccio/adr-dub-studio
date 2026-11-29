@@ -23,7 +23,9 @@ bool isVideoFile (const juce::File&);
 Info probe (const juce::File&);
 
 /** Miniature a intervalli regolari: l'immagine i rappresenta il tempo i * interval. Thread-safe. */
-std::vector<juce::Image> thumbnails (const juce::File&, double interval, int count, int height, const std::function<void (float)>& progress = {});
+/** stop: se restituisce true il lavoro si interrompe (per esempio il progetto si sta chiudendo); le miniature gia' fatte restano. */
+std::vector<juce::Image> thumbnails (const juce::File&, double interval, int count, int height, const std::function<void (float)>& progress = {},
+                                     const std::function<bool()>& stop = {});
 
 /** Crea un .mov con il video originale (senza ricodificarlo) e l'audio del file indicato al posto di quello originale.
     videoOffsetSec > 0 ritarda il video rispetto all'audio, < 0 lo anticipa.

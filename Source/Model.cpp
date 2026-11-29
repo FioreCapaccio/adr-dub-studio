@@ -159,7 +159,12 @@ Project::Project (juce::AudioFormatManager& fm, double rate) : formats (fm), sam
     selectedTrackId = session.tracks.front().id;
 }
 
-Project::~Project() { *alive = false; }
+Project::~Project()
+{
+    *alive = false;   // i risultati in arrivo vengono scartati
+    std::unique_lock<std::mutex> lk (workMutex);
+    workDone.wait (lk, [this] { return workers == 0; });   // i lavori in corso finiscono prima che i loro dati spariscano
+}
 
 void Project::setSampleRate (double newRate)
 {
@@ -581,6 +586,7 @@ void Project::runAsync (std::function<std::function<void()>()> work)
     auto flag = alive;
     ++busy;
     sendChangeMessage();
+    { const std::lock_guard<std::mutex> lk (workMutex); ++workers; }
 
     std::thread ([this, flag, work = std::move (work)]
     {
@@ -592,6 +598,9 @@ void Project::runAsync (std::function<std::function<void()>()> work)
             if (apply) apply();
             sendChangeMessage();
         });
+        const std::lock_guard<std::mutex> lk (workMutex);   // ultimo accesso al progetto: dopo questo il distruttore puo' proseguire
+        --workers;
+        workDone.notify_all();
     }).detach();
 }
 
@@ -823,7 +832,8 @@ void Project::setVideo (const juce::File& f, std::function<void (juce::String)> 
         va->thumbInterval = juce::jmax (1.0, std::ceil (info.duration / 240.0));
         setTask (TRANS ("Carico il video: miniature"), 0.03f);
         va->thumbs = video::thumbnails (f, va->thumbInterval, (int) std::ceil (info.duration / va->thumbInterval), 56,
-                                        [this] (float p) { setTask (TRANS ("Carico il video: miniature"), 0.03f + 0.37f * p); });
+                                        [this] (float p) { setTask (TRANS ("Carico il video: miniature"), 0.03f + 0.37f * p); },
+                                        [flag = alive] { return ! flag->load(); });
 
         AssetPtr audio;
         juce::String audioNote;
@@ -3993,7 +4003,8 @@ void Project::relinkVideo (const juce::File& f, std::function<void (juce::String
         va->height = info.height;
         va->thumbInterval = juce::jmax (1.0, std::ceil (info.duration / 240.0));
         va->thumbs = video::thumbnails (f, va->thumbInterval, (int) std::ceil (info.duration / va->thumbInterval), 56,
-                                        [this] (float p) { setTask (TRANS ("Ricollego il video: miniature"), 0.02f + 0.95f * p); });
+                                        [this] (float p) { setTask (TRANS ("Ricollego il video: miniature"), 0.02f + 0.95f * p); },
+                                        [flag = alive] { return ! flag->load(); });
         va->offsetSec = offset;
         setTask ({}, -1.0f);
         return [=, this]
@@ -4379,7 +4390,8 @@ void Project::loadSession (const juce::File& f, std::function<void (juce::String
                     {
                         setTask (TRANS ("Carico il video: miniature"), 0.02f);
                         auto thumbs = std::make_shared<std::vector<juce::Image>> (video::thumbnails (va->file, va->thumbInterval, (int) std::ceil (va->duration / va->thumbInterval), 56,
-                                                                                                    [this] (float p) { setTask (TRANS ("Carico il video: miniature"), 0.02f + 0.9f * p); }));
+                                                                                                    [this] (float p) { setTask (TRANS ("Carico il video: miniature"), 0.02f + 0.9f * p); },
+                                                                                                    [flag = alive] { return ! flag->load(); }));   // progetto chiuso: si smette
                         setTask ({}, -1.0f);
                         return [va, thumbs] { va->thumbs = std::move (*thumbs); };
                     });

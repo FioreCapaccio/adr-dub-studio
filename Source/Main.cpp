@@ -148,6 +148,7 @@ private:
         stepZoomPlayhead();
         stepInputs();
         stepResources();
+        stepCloseWhileLoading();
         stepVoices();
         stepLivePeaks();
         stepAdrMonitor();
@@ -2962,6 +2963,23 @@ private:
     }
 
     // spostando un clip, l'automazione sotto di lui lo segue (anche su un'altra traccia, da tastiera, in Shuffle)
+    // chiudere un progetto mentre carica: il distruttore aspetta il lavoro in corso (prima il lavoro scriveva in memoria gia' liberata)
+    void stepCloseWhileLoading()
+    {
+        juce::Array<juce::File> audio;
+        for (auto& f : files)
+            if (f.isNotEmpty() && ! juce::File (f).hasFileExtension ("vst3") && ! fc::video::isVideoFile (juce::File (f))) audio.add (juce::File (f));
+        bool called = false;
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        {
+            fc::Project p (formats, 48000.0);
+            p.importFiles (audio, p.getSession().tracks.front().id, 0, [&called] (juce::StringArray) { called = true; });
+            expect (p.getBusyCount() > 0, "chiusura durante il caricamento: il caricamento e' partito");
+        }   // qui il progetto si distrugge con il caricamento ancora in corso
+        const auto ms = juce::Time::getMillisecondCounterHiRes() - t0;
+        expect (! called && ms < 30000.0, "chiusura durante il caricamento: il progetto aspetta il lavoro in corso (" + juce::String ((int) ms) + " ms)");
+    }
+
     // monitor delle risorse: letture plausibili di CPU, memoria e disco
     void stepResources()
     {
