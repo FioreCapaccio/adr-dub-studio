@@ -167,9 +167,9 @@ void ResourceMonitor::paint (juce::Graphics& g)
     // display incassato, come quello del timecode
     const auto f = getLocalBounds().toFloat();
     g.setGradientFill (juce::ColourGradient (well.darker (0.5f), 0.0f, f.getY(), well, 0.0f, f.getBottom(), false));
-    g.fillRoundedRectangle (f, 10.0f);
+    g.fillRoundedRectangle (f, 2.0f);
     g.setColour (border);
-    g.drawRoundedRectangle (f.reduced (0.5f), 10.0f, 1.0f);
+    g.drawRoundedRectangle (f.reduced (0.5f), 2.0f, 1.0f);
 
     for (int k = 0; k < 3; ++k)   // tasti di scelta: quello acceso in giallo-arancio, come le schede del mixer
     {

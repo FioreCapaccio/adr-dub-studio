@@ -478,10 +478,10 @@ void MainComponent::paint (juce::Graphics& g)
     for (auto& c : capsules)
     {
         auto f = c.toFloat();
-        g.setColour (well);
-        g.fillRoundedRectangle (f, 10.0f);
+        g.setColour (well);   // capsule rettangolari, come i moduli della console
+        g.fillRoundedRectangle (f, 2.0f);
         g.setColour (border);
-        g.drawRoundedRectangle (f.reduced (0.5f), 10.0f, 1.0f);
+        g.drawRoundedRectangle (f.reduced (0.5f), 2.0f, 1.0f);
     }
 
     // display del timecode
@@ -489,9 +489,9 @@ void MainComponent::paint (juce::Graphics& g)
         const bool rec = engine.isRecording();
         auto f = timeBox.toFloat();
         g.setGradientFill (juce::ColourGradient (well.darker (0.5f), 0.0f, f.getY(), well, 0.0f, f.getBottom(), false));
-        g.fillRoundedRectangle (f, 10.0f);
+        g.fillRoundedRectangle (f, 2.0f);
         g.setColour (rec ? accent : border);
-        g.drawRoundedRectangle (f.reduced (0.5f), 10.0f, rec ? 2.0f : 1.0f);
+        g.drawRoundedRectangle (f.reduced (0.5f), 2.0f, rec ? 2.0f : 1.0f);
 
         const int64_t pos = engine.getPosition();
         const double rate = project->getSampleRate();
