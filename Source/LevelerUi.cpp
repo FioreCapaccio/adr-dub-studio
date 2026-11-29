@@ -17,7 +17,7 @@ juce::String summary (const std::vector<TrackCurve>& curves, int clamped)
         s << c.trackName << ": " << TRANS ("livello mediano") << " " << juce::String (c.plan.speechMedian, 1) << " LUFS, "
           << TRANS ("variazione da") << " +/-" << juce::String (c.plan.spreadBefore, 1) << " " << TRANS ("a") << " +/-" << juce::String (c.plan.spreadAfter, 1) << " dB, "
           << (int) c.points.size() << " " << TRANS ("punti") << "\n";
-    if (clamped > 0) s << "\n" << juce::String (clamped) << " " << TRANS ("punti sono stati limitati dal massimo della corsia (+6 dB): abbassa il fader della traccia e rifai.") << "\n";
+    if (clamped > 0) s << "\n" << juce::String (clamped) << " " << TRANS ("punti sono stati limitati dal massimo della corsia (+12 dB): abbassa il fader della traccia e rifai.") << "\n";
     s << "\n" << TRANS ("Le tracce sono in modalita' lettura: la curva si vede e si modifica nella corsia VOL. Per togliere tutto: Modifica > Annulla.");
     return s;
 }

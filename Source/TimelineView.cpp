@@ -763,8 +763,11 @@ void TimelineView::drawWaveformChannel (juce::Graphics& g, const Clip& c, juce::
     const auto& a = *c.asset;
     const float mid = wf.getCentreY(), half = wf.getHeight() * 0.5f - 1.0f;
     const float gain = dbToGain (c.gainDb);
-    const int px0 = (int) std::floor (juce::jmax (wf.getX(), (float) lanes.getX()));
-    const int px1 = (int) std::ceil (juce::jmin (wf.getRight(), (float) lanes.getRight()));
+    // solo le colonne dentro la zona da ridisegnare: un vu-meter o la testina che si muovono non ricalcolano tutta l'onda
+    const auto cb = g.getClipBounds();
+    if (wf.getBottom() < (float) cb.getY() || wf.getY() > (float) cb.getBottom()) return;
+    const int px0 = (int) std::floor (juce::jmax (wf.getX(), (float) juce::jmax (lanes.getX(), cb.getX() - 1)));
+    const int px1 = (int) std::ceil (juce::jmin (wf.getRight(), (float) juce::jmin (lanes.getRight(), cb.getRight() + 1)));
     const double clipEndAsset = (double) (c.offset + c.length);
 
     auto column = [&] (int px, float lo, float hi)
@@ -1117,6 +1120,7 @@ void TimelineView::paintBody (juce::Graphics& g)
             for (auto& c : s.tracks[(size_t) i].clips)
             {
                 anyClip = true;
+                if (! g.clipRegionIntersects (clipRect (i, c).expanded (6.0f).getSmallestIntegerContainer())) continue;   // fuori dalla zona da ridisegnare
                 drawClip (g, s.tracks[(size_t) i], i, c, lanes);
                 if (s.tracks[(size_t) i].soloLane >= 0)   // Solo Lane: le altre corsie si abbassano
                 {
@@ -1167,6 +1171,7 @@ void TimelineView::paintBody (juce::Graphics& g)
             const int y = laneTop (i), h = heightOf (i);
             const bool showAlways = tool == Tool::Automation && tr.id == project.selectedTrackId;   // con la traccia selezionata la linea si vede subito, anche a zero
             if ((mode == 0 && ! showAlways) || h == 0 || y + h < lanes.getY() || y > lanes.getBottom()) continue;
+            if (! g.clipRegionIntersects (juce::Rectangle<int> (lanes.getX(), y, lanes.getWidth(), h))) continue;
             const int param = tr.live->autoParam.load();
             const auto& lane = tr.lane (param);
             const juce::Colour lc = mode == 2 ? accent : (mode == 1 ? green : blue.brighter (0.3f));
@@ -1389,7 +1394,9 @@ void TimelineView::paintBody (juce::Graphics& g)
         juce::Graphics::ScopedSaveState ss (g);
         g.reduceClipRegion (0, lanes.getY(), headerW, lanes.getHeight());
         for (int i = 0; i < nTracks; ++i)
-            if (heightOf (i) > 0 && laneTop (i) + heightOf (i) >= lanes.getY() && laneTop (i) <= lanes.getBottom()) drawHeader (g, i);
+            if (heightOf (i) > 0 && laneTop (i) + heightOf (i) >= lanes.getY() && laneTop (i) <= lanes.getBottom()
+                && g.clipRegionIntersects (juce::Rectangle<int> (0, laneTop (i), headerW, heightOf (i))))   // solo le intestazioni da ridisegnare (es. il loro vu-meter)
+                drawHeader (g, i);
     }
     drawGroupBars (g);
 
@@ -1585,7 +1592,7 @@ float TimelineView::autoYForValue (int ti, int param, float v) const
 {
     float frac;
     if (param == AutoPan) frac = (1.0f - juce::jlimit (-1.0f, 1.0f, v)) * 0.5f;
-    else if (param == AutoVolume) frac = std::pow (juce::jlimit (0.0f, 1.0f, (6.0f - v) / 66.0f), 0.55f);
+    else if (param == AutoVolume) frac = std::pow (juce::jlimit (0.0f, 1.0f, (12.0f - v) / 72.0f), 0.74f);   // da +12 dB; lo 0 dB resta al 27% dall'alto
     else frac = v <= -79.5f ? 1.0f : juce::jlimit (0.0f, 1.0f, -v / 60.0f) * 0.985f;
     return (float) laneTop (ti) + 8.0f + frac * (float) (heightOf (ti) - 16);
 }
@@ -1595,7 +1602,7 @@ float TimelineView::autoValueForY (int ti, int param, int y) const
     const float frac = juce::jlimit (0.0f, 1.0f, ((float) y - (float) laneTop (ti) - 8.0f) / (float) juce::jmax (1, heightOf (ti) - 16));
     if (param == AutoPan) { const float v = 1.0f - 2.0f * frac; return std::abs (v) < 0.03f ? 0.0f : v; }   // vicino al centro si aggancia a C
     if (frac > 0.985f) return -80.0f;
-    if (param == AutoVolume) return 6.0f - 66.0f * std::pow (frac, 1.0f / 0.55f);
+    if (param == AutoVolume) return 12.0f - 72.0f * std::pow (frac, 1.0f / 0.74f);
     return -60.0f * frac / 0.985f;
 }
 

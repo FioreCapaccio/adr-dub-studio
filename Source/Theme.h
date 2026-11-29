@@ -36,8 +36,8 @@ inline juce::Colour knobLo      { 0xff1a1c20 };
 inline juce::Colour capHi       { 0xffeceef0 };   // cursore del fader (metallo chiaro)
 inline juce::Colour capLo       { 0xff9ea2a7 };
 // zona fader della console: pannello argentato, targhetta del nome chiara, inchiostro scuro per scritte su fondo chiaro
-inline juce::Colour silverHi    { 0xffc4c7cb };
-inline juce::Colour silverLo    { 0xff8f9398 };
+inline juce::Colour silverHi    { 0xffb2b2b2 };   // grigio neutro, come il pannello fader delle console
+inline juce::Colour silverLo    { 0xff8c8c8c };
 inline juce::Colour plate       { 0xffe6e7e9 };
 inline juce::Colour ink         { 0xff1f2124 };
 inline juce::Colour scrollThumb { 0xff4a505b };
@@ -381,6 +381,7 @@ public:
         }
 
         const bool onLight = (bool) s.getProperties().getWithDefault ("onLight", false);   // fader sul pannello argentato della console
+        if (onLight) { drawConsoleFader (g, x, y, width, height, sliderPos, s); return; }
         // nel mixer il binario sta a sinistra, cosi' i numeri della scala non finiscono sotto il misuratore
         const float cx = (float) x + (onLight ? juce::jmin ((float) width * 0.5f, 19.0f) : (float) width * 0.5f);
         const juce::Colour tickCol = onLight ? ink.withAlpha (0.75f) : dim, zeroCol = onLight ? ink : text;
@@ -459,6 +460,81 @@ public:
             g.drawHorizontalLine ((int) (cap.getCentreY () + (float) i * 4.5f), cap.getX() + 4.0f, cap.getRight() - 4.0f);
         g.setColour (ink);
         g.fillRect (cap.getX() + 3.0f, cap.getCentreY() - 1.0f, cap.getWidth() - 6.0f, 2.0f);
+    }
+
+    // il cursore cromato e' alto 44 px: la corsa del fader lascia 25 px sopra e sotto, cosi' non viene tagliato
+    int getSliderThumbRadius (juce::Slider& s) override
+    {
+        if ((bool) s.getProperties().getWithDefault ("onLight", false) && s.getSliderStyle() == juce::Slider::LinearVertical) return 25;
+        return LookAndFeel_V4::getSliderThumbRadius (s);
+    }
+
+    /** Fader in stile console: binario nero sottile a sinistra, scala accanto (0 in alto, -inf in fondo con la staffa),
+        cursore cromato alto. */
+    static void drawConsoleFader (juce::Graphics& g, int x, int y, int width, int height, float sliderPos, juce::Slider& s)
+    {
+        const float cx = (float) x + juce::jmin ((float) width * 0.5f, 15.0f);
+        auto yOf = [&] (float db) { return (float) y + (1.0f - (float) s.valueToProportionOfLength ((double) db)) * (float) height; };
+
+        // binario: fessura nera con riflesso sul bordo destro
+        const juce::Rectangle<float> slot (cx - 2.5f, (float) y - 4.0f, 5.0f, (float) height + 8.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.9f));
+        g.fillRoundedRectangle (slot, 2.5f);
+        g.setColour (juce::Colours::white.withAlpha (0.35f));
+        g.drawVerticalLine ((int) slot.getRight(), slot.getY() + 2.0f, slot.getBottom() - 2.0f);
+
+        // scala: trattino e numero (senza segno sotto lo zero, come sulle console)
+        struct Mark { float db; const char* t; };
+        static const Mark marks[] = { { 12.0f, "12" }, { 6.0f, "6" }, { 0.0f, "0" }, { -6.0f, "6" }, { -12.0f, "12" }, { -20.0f, "20" }, { -32.0f, "32" }, { -56.0f, "56" } };
+        g.setFont (font (10.0f));
+        float lastY = -100.0f;
+        for (auto& m : marks)
+        {
+            const float ty = yOf (m.db);
+            if (std::abs (ty - lastY) < 11.0f) continue;
+            lastY = ty;
+            g.setColour (ink.withAlpha (0.9f));
+            g.fillRect (cx + 11.0f, ty - 0.6f, 4.0f, 1.2f);   // trattino, poi il numero
+            g.drawText (m.t, juce::Rectangle<float> (cx + 18.0f, ty - 6.0f, 20.0f, 12.0f).toNearestInt(), juce::Justification::centredLeft, false);
+        }
+        // fondo scala: -inf con la staffa che parte dal binario
+        const float by = (float) (y + height) + 2.0f;
+        g.setColour (ink.withAlpha (0.85f));
+        g.drawVerticalLine ((int) cx, slot.getBottom(), by + 5.0f);
+        g.drawHorizontalLine ((int) (by + 5.0f), cx, cx + 14.0f);
+        g.fillRect (cx + 11.0f, by - 0.6f, 4.0f, 1.2f);
+        g.setFont (font (13.0f, true));
+        g.drawText (juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x9e")), juce::Rectangle<float> (cx + 18.0f, by - 8.0f, 20.0f, 16.0f).toNearestInt(), juce::Justification::centredLeft, false);
+
+        // cursore cromato: ombra a strati, corpo con riflessi verticali e una gola scura al centro
+        const float capW = 22.0f, capH = 44.0f;   // stretto e alto, angoli netti
+        const juce::Rectangle<float> cap (cx - capW * 0.5f, sliderPos - capH * 0.5f, capW, capH);
+        for (int k = 3; k >= 1; --k)
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.15f * (float) (4 - k)));   // ombra marcata verso destra e in basso
+            g.fillRoundedRectangle (cap.expanded ((float) k * 0.7f).translated ((float) k * 1.6f + 1.0f, (float) k * 1.6f + 1.0f), 1.0f);
+        }
+        // cromo: parte alta chiara, fascia scura incavata al centro con un filo di luce, parte bassa chiara che scurisce sul fondo
+        juce::ColourGradient chrome (juce::Colour (0xffe9e9e9), 0.0f, cap.getY(), juce::Colour (0xff858585), 0.0f, cap.getBottom(), false);
+        chrome.addColour (0.10, juce::Colour (0xffffffff));
+        chrome.addColour (0.32, juce::Colour (0xffcfcfcf));
+        chrome.addColour (0.40, juce::Colour (0xff8a8a8a));
+        chrome.addColour (0.47, juce::Colour (0xff3c3c3c));
+        chrome.addColour (0.51, juce::Colour (0xfff4f4f4));
+        chrome.addColour (0.55, juce::Colour (0xff6a6a6a));
+        chrome.addColour (0.64, juce::Colour (0xffcdcdcd));
+        chrome.addColour (0.86, juce::Colour (0xfff2f2f2));
+        g.setGradientFill (chrome);
+        g.fillRoundedRectangle (cap, 1.0f);
+        juce::ColourGradient side (juce::Colours::black.withAlpha (0.28f), cap.getX(), 0.0f, juce::Colours::black.withAlpha (0.38f), cap.getRight(), 0.0f, false);
+        side.addColour (0.30, juce::Colours::transparentBlack);
+        side.addColour (0.62, juce::Colours::transparentBlack);
+        g.setGradientFill (side);   // bordi laterali piu' scuri: sembra un cilindro
+        g.fillRoundedRectangle (cap, 1.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.75f));
+        g.drawRoundedRectangle (cap, 1.0f, 1.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.8f));
+        g.drawHorizontalLine ((int) cap.getY() + 1, cap.getX() + 1.5f, cap.getRight() - 1.5f);
     }
 
     /** Manopola graduata. Proprieta' opzionali dello Slider: "ticks" (numero di tacche, default 11), "majorEvery" (default 5),

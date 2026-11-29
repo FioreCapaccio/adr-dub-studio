@@ -4053,7 +4053,7 @@ private:
         expect (sf::decode (juce::MidiMessage::noteOn (1, 0x10, (juce::uint8) 127)).kind == K::Mute && sf::decode (juce::MidiMessage::noteOn (1, 0x08, (juce::uint8) 127)).kind == K::Solo
                 && sf::decode (juce::MidiMessage::noteOn (1, 0x5E, (juce::uint8) 127)).kind == K::Play, "Controller: tasti mute, solo, play");
         expect (sf::decode (juce::MidiMessage::noteOn (1, 0x10, (juce::uint8) 0)).kind == K::None, "Controller: il rilascio del tasto non fa nulla");
-        expect (sf::faderToDb (0.0f) == -80.0f && std::abs (sf::faderToDb (1.0f) - 6.0f) < 0.2f && sf::faderToDb (0.5f) > sf::faderToDb (0.4f), "Controller: curva dei fader da -80 a +6 dB");
+        expect (sf::faderToDb (0.0f) == -80.0f && std::abs (sf::faderToDb (1.0f) - 12.0f) < 0.2f && sf::faderToDb (0.5f) > sf::faderToDb (0.4f), "Controller: curva dei fader da -80 a +12 dB");
 
         fc::Project p (formats, 48000.0);
         while (p.getSession().tracks.size() < 10) p.addTrack();
@@ -4064,12 +4064,12 @@ private:
         ev (K::Knob, 1, -4.0f);
         ev (K::Mute, 0); ev (K::Solo, 0); ev (K::Rec, 2); ev (K::Play, 0); ev (K::Select, 3);
         auto& t = p.getSession().tracks;
-        expect (std::abs (t[1].live->volumeDb.load() - 6.0f) < 0.2f && std::abs (t[1].live->pan.load() + 0.2f) < 1.0e-4f, "Controller: fader 2 e manopola 2 agiscono sulla traccia 2");
+        expect (std::abs (t[1].live->volumeDb.load() - 12.0f) < 0.2f && std::abs (t[1].live->pan.load() + 0.2f) < 1.0e-4f, "Controller: fader 2 e manopola 2 agiscono sulla traccia 2");
         expect (t[0].live->mute.load() && t[0].live->solo.load() && armed == 1 && t[2].live->armed.load() && played == 1 && p.selectedTrackId == t[3].id, "Controller: mute, solo, rec, play, select");
         ev (K::Mute, 0);
         expect (! t[0].live->mute.load(), "Controller: il secondo tocco su mute lo toglie");
         ev (K::BankUp, 0); ev (K::Fader, 0, 1.0f);
-        expect (std::abs (t[8].live->volumeDb.load() - 6.0f) < 0.2f && std::abs (t[0].live->volumeDb.load()) < 0.01f, "Controller: il banco successivo comanda le tracce 9-16");
+        expect (std::abs (t[8].live->volumeDb.load() - 12.0f) < 0.2f && std::abs (t[0].live->volumeDb.load()) < 0.01f, "Controller: il banco successivo comanda le tracce 9-16");
         ev (K::BankUp, 0); ev (K::BankUp, 0);
         ev (K::Fader, 0, 0.0f);
         expect (t[8].live->volumeDb.load() == -80.0f, "Controller: il banco non va oltre l'ultima traccia");
@@ -4529,11 +4529,11 @@ private:
         expect (a1 && a13, "livellatore: i punti fuori dall'intervallo restano");
         p.undo();
 
-        // fader a +5 dB: l'aumento supera il massimo della corsia (+6 dB) e viene segnalato
-        p.edit().tracks[3].live->volumeDb = 5.0f;
+        // fader a +11 dB: l'aumento supera il massimo della corsia (+12 dB) e viene segnalato
+        p.edit().tracks[3].live->volumeDb = 11.0f;
         T.volAuto.clear();
         lv::apply (p, out.curves, -1, -1, &clamped);
-        expect (clamped > 0, "livellatore: punti oltre +6 dB segnalati (" + juce::String (clamped) + ")");
+        expect (clamped > 0, "livellatore: punti oltre +12 dB segnalati (" + juce::String (clamped) + ")");
         p.undo();
         p.edit().tracks[3].live->volumeDb = -6.0f;
 

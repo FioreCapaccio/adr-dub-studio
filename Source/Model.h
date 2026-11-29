@@ -314,7 +314,7 @@ struct AutoPoint
 /** Parametri automatizzabili di una traccia. Volume e send in dB, pan da -1 (sinistra) a +1 (destra). */
 enum AutoParam { AutoVolume = 0, AutoPan, AutoSendA, AutoSendB, kNumAutoParams };
 inline const char* autoParamName (int p) { static const char* n[] = { "VOL", "PAN", "SEND A", "SEND B" }; return n[juce::jlimit (0, kNumAutoParams - 1, p)]; }
-inline float clampAutoValue (int p, float v) { return p == AutoPan ? juce::jlimit (-1.0f, 1.0f, v) : (p == AutoVolume ? juce::jlimit (-80.0f, 6.0f, v) : juce::jlimit (-80.0f, 0.0f, v)); }
+inline float clampAutoValue (int p, float v) { return p == AutoPan ? juce::jlimit (-1.0f, 1.0f, v) : (p == AutoVolume ? juce::jlimit (-80.0f, 12.0f, v) : juce::jlimit (-80.0f, 0.0f, v)); }
 
 /** Valore dell'automazione (dB, o pan) alla posizione indicata; i punti devono essere ordinati per posizione. */
 inline float evalAutomationDb (const std::vector<AutoPoint>& pts, int64_t pos)

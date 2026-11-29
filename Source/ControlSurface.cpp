@@ -38,7 +38,7 @@ Event decode (const juce::MidiMessage& m)
 
 float faderToDb (float pos)
 {
-    juce::NormalisableRange<double> r (-80.0, 6.0, 0.1);
+    juce::NormalisableRange<double> r (-80.0, 12.0, 0.1);   // come i fader del mixer
     r.setSkewForCentre (-18.0);
     return pos <= 0.0f ? -80.0f : (float) r.convertFrom0to1 (juce::jlimit (0.0, 1.0, (double) pos));
 }

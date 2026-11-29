@@ -37,6 +37,7 @@ void LevelMeter::paint (juce::Graphics& g)
         g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bgBottom, 0.0f, b.getBottom(), false));
         g.fillRect (b);
     }
+    if (onLight) { paintConsole (g); return; }
     if (showScale)
     {
         // valore numerico del picco massimo (clic per azzerare); rosso se ha superato 0 dBFS
@@ -107,6 +108,93 @@ void LevelMeter::paint (juce::Graphics& g)
             g.setColour (juce::Colours::white.withAlpha (0.4f));
             g.drawHorizontalLine (y, b.getX(), b.getRight());
         }
+    }
+}
+
+/** Misuratore in stile console: vano incassato scuro, due barre a segmenti verdi, scala 0..60 dB dentro il vano,
+    spia rossa in alto se si e' superato 0 dBFS (clic per spegnerla) e il valore del fader in fondo. */
+void LevelMeter::paintConsole (juce::Graphics& g)
+{
+    // scala a tratti uguali, come sulle console: fitta in alto, larga in basso
+    static const float marks[] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 15.0f, 18.0f, 21.0f, 27.0f, 36.0f, 46.0f, 60.0f };
+    constexpr int nMarks = 12;
+    auto frac = [] (float db)   // 0 = 0 dBFS (in alto), 1 = -60 (in fondo)
+    {
+        const float d = juce::jlimit (0.0f, 60.0f, -db);
+        for (int i = 1; i < nMarks; ++i)
+            if (d <= marks[i]) return ((float) (i - 1) + (d - marks[i - 1]) / (marks[i] - marks[i - 1])) / (float) (nMarks - 1);
+        return 1.0f;
+    };
+
+    auto box = getLocalBounds().toFloat().reduced (1.0f);
+    for (int k = 2; k >= 1; --k)   // ombra del vano sul pannello
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.12f * (float) (3 - k)));
+        g.fillRoundedRectangle (box.translated (0.0f, (float) k), 4.0f);
+    }
+    g.setColour (juce::Colour (0xff2e302e));   // vano scuro con cornice grigio chiaro
+    g.fillRoundedRectangle (box, 5.0f);
+    g.setColour (juce::Colour (0xff747474));
+    g.drawRoundedRectangle (box.reduced (0.75f), 5.0f, 1.5f);
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.drawRoundedRectangle (box.reduced (2.0f), 4.0f, 1.0f);
+
+    auto in = box.reduced (5.0f, 6.0f);
+    auto foot = in.removeFromBottom (17.0f);
+    in.removeFromBottom (4.0f);
+    // fondo: linea puntinata e valore
+    g.setColour (juce::Colours::white.withAlpha (0.25f));
+    for (float x = foot.getX(); x < foot.getRight(); x += 3.0f) g.fillRect (x, foot.getY() - 2.0f, 1.0f, 1.0f);
+    g.setColour (juce::Colours::white);
+    g.setFont (font (12.5f, true));
+    g.drawText (footer, foot.toNearestInt(), juce::Justification::centred, false);
+
+    // spia del clip in alto
+    const auto led = in.removeFromTop (5.0f);
+    in.removeFromTop (3.0f);
+    auto barsArea = in.removeFromLeft (juce::jmin (12.0f, in.getWidth() * 0.4f));
+    g.setColour (peakMaxDb > 0.0f ? accent : juce::Colour (0xff3a1d1b));
+    g.fillRoundedRectangle (led.withWidth (barsArea.getWidth()), 1.0f);
+
+    // barre a segmenti: spente verde scuro, accese verde / giallo / rosso
+    g.setColour (juce::Colours::black.withAlpha (0.7f));   // la colonna delle barre ha un bordo scuro: sembra una sola barra, come sulle console
+    g.drawRect (barsArea.expanded (1.0f), 1.0f);
+    const float bw = (barsArea.getWidth() - 1.0f) * 0.5f;
+    for (int i = 0; i < 2; ++i)
+    {
+        const juce::Rectangle<float> bar (barsArea.getX() + (float) i * (bw + 1.0f), barsArea.getY(), bw, barsArea.getHeight());
+        g.setColour (juce::Colour (0xff1d2b1d));
+        g.fillRect (bar);
+        const float top = bar.getY() + frac (dispDb[i]) * bar.getHeight();
+        if (dispDb[i] > -60.0f)
+        {
+            juce::ColourGradient grad (juce::Colour (0xffff4a3a), 0.0f, bar.getY(), juce::Colour (0xff36c24a), 0.0f, bar.getBottom(), false);
+            grad.addColour (frac (-3.0f), juce::Colour (0xffffc23a));
+            grad.addColour (frac (-9.0f), juce::Colour (0xff9fdc3c));
+            grad.addColour (frac (-18.0f), juce::Colour (0xff36c24a));
+            g.setGradientFill (grad);
+            g.fillRect (bar.withTop (top));
+        }
+        if (holdDb[i] > -60.0f)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.85f));
+            g.fillRect (bar.getX(), bar.getY() + frac (holdDb[i]) * bar.getHeight() - 1.0f, bar.getWidth(), 1.5f);
+        }
+    }
+
+    // scala dentro il vano, a destra delle barre
+    auto scale = in.withTrimmedLeft (3.0f);
+    g.setFont (font (9.0f));
+    for (int k = 0; k < nMarks; ++k)
+    {
+        const float y = barsArea.getY() + frac (-marks[k]) * barsArea.getHeight();
+        g.setColour (juce::Colour (0xff8e938e));
+        g.fillRect (scale.getX(), y - 0.5f, 3.0f, 1.0f);   // trattino prima del numero
+        if (k + 1 < nMarks)   // puntini a meta' tratto
+            g.fillRect (scale.getX() + 1.0f, (y + barsArea.getY() + frac (-marks[k + 1]) * barsArea.getHeight()) * 0.5f, 1.0f, 1.0f);
+        g.setColour (juce::Colour (0xff9da29d));
+        g.drawText (juce::String ((int) marks[k]), juce::Rectangle<float> (scale.getX() + 4.0f, y - 6.0f, scale.getWidth() - 4.0f, 12.0f).toNearestInt(),
+                    juce::Justification::centredLeft, false);
     }
 }
 
@@ -196,7 +284,7 @@ ChannelStrip::ChannelStrip (Project& p, PluginHost& h, std::shared_ptr<TrackLive
         addAndMakeVisible (ceil);
     }
 
-    fader.setRange (-80.0, 6.0, 0.1);
+    fader.setRange (-80.0, 12.0, 0.1);   // fino a +12 dB, come sulle console
     fader.setSkewFactorFromMidPoint (-18.0);
     fader.setDoubleClickReturnValue (true, 0.0);
     fader.onDragEnd = [this] { project.endAutoTouch(); };
@@ -208,6 +296,7 @@ ChannelStrip::ChannelStrip (Project& p, PluginHost& h, std::shared_ptr<TrackLive
             project.writeAuto (trackId, AutoVolume, project.positionFn(), (float) fader.getValue());
         dbLabel.setText (fader.getValue() <= -79.5 ? juce::String (juce::CharPointer_UTF8 ("-\xe2\x88\x9e"))
                                                     : juce::String (fader.getValue(), 1), juce::dontSendNotification);
+    meter.setFooter (dbLabel.getText());   // il valore del fader sta in fondo al vano del misuratore
         project.liveChanged();
     };
     addAndMakeVisible (fader);
@@ -372,6 +461,7 @@ void ChannelStrip::syncFromLive()
     fader.setValue (live->volumeDb.load(), juce::dontSendNotification);
     dbLabel.setText (live->volumeDb.load() <= -79.5f ? juce::String (juce::CharPointer_UTF8 ("-\xe2\x88\x9e"))
                                                       : juce::String (live->volumeDb.load(), 1), juce::dontSendNotification);
+    meter.setFooter (dbLabel.getText());   // il valore del fader sta in fondo al vano del misuratore
     if (! master && ! aux)
     {
         pan.setValue (live->pan.load(), juce::dontSendNotification);
@@ -461,6 +551,7 @@ void ChannelStrip::showAutomatedVolume (float db)
     if (fader.isMouseButtonDown()) return;
     fader.setValue (db, juce::dontSendNotification);
     dbLabel.setText (db <= -79.5f ? juce::String (juce::CharPointer_UTF8 ("-\xe2\x88\x9e")) : juce::String (db, 1), juce::dontSendNotification);
+    meter.setFooter (dbLabel.getText());   // il valore del fader sta in fondo al vano del misuratore
 }
 
 void ChannelStrip::showAutomatedPan (float v)
@@ -769,10 +860,12 @@ void ChannelStrip::resized()
         r.removeFromTop (2);
     }
 
-    dbLabel.setBounds (r.removeFromBottom (20).reduced (12, 1));
-    r.removeFromBottom (2);
-    auto m = r.removeFromRight (18 + LevelMeter::scaleWidth);
-    meter.setBounds (m.withTrimmedBottom (6));
+    // stile console: fader a sinistra, vano del misuratore a destra con il valore del fader in fondo
+    dbLabel.setVisible (false);
+    const int mw = juce::jlimit (38, 48, (int) ((float) r.getWidth() * 0.46f));
+    r.removeFromBottom (4);
+    meter.setBounds (r.removeFromRight (mw));
+    r.removeFromRight (2);
     {
         // il misuratore si disegna da solo lo sfondo argentato nel punto in cui sta: cosi' e' opaco
         auto at = [this] (int yy) { return silverHi.interpolatedWith (silverLo, juce::jlimit (0.0f, 1.0f, (float) (yy - faderZone.getY()) / (float) juce::jmax (1, faderZone.getHeight()))); };
