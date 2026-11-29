@@ -315,7 +315,8 @@ public:
         juce::Colour base = on ? b.findColour (juce::TextButton::buttonOnColourId) : b.findColour (juce::TextButton::buttonColourId);
         if (! b.isEnabled()) base = base.withMultipliedSaturation (0.4f).darker (0.2f);
         else if (over && ! down) base = base.brighter (0.10f);
-        draw3dButton (g, b.getLocalBounds().toFloat(), base, 6.0f, on, down && b.isEnabled(), base.brighter (0.5f));
+        const float radius = (bool) b.getProperties().getWithDefault ("square", false) ? 1.5f : 6.0f;   // "square": tasti rettangolari (mixer)
+        draw3dButton (g, b.getLocalBounds().toFloat(), base, radius, on, down && b.isEnabled(), base.brighter (0.5f));
     }
 
     void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool down) override
@@ -361,10 +362,14 @@ public:
         // nel mixer il binario sta a sinistra, cosi' i numeri della scala non finiscono sotto il misuratore
         const float cx = (float) x + (onLight ? juce::jmin ((float) width * 0.5f, 19.0f) : (float) width * 0.5f);
         const juce::Colour tickCol = onLight ? ink.withAlpha (0.75f) : dim, zeroCol = onLight ? ink : text;
-        g.setColour (well);
-        g.fillRoundedRectangle (cx - 3.0f, (float) y, 6.0f, (float) height, 3.0f);
-        g.setColour (border);
-        g.drawRoundedRectangle (cx - 3.0f, (float) y, 6.0f, (float) height, 3.0f, 1.0f);
+        // binario incassato: fessura scura con ombra interna in alto e luce sul bordo basso / destro
+        const juce::Rectangle<float> slot (cx - 3.5f, (float) y - 2.0f, 7.0f, (float) height + 4.0f);
+        g.setColour (juce::Colours::white.withAlpha (onLight ? 0.45f : 0.08f));
+        g.drawRoundedRectangle (slot.translated (0.5f, 1.0f), 2.0f, 1.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.85f));
+        g.fillRoundedRectangle (slot, 2.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::black, cx, slot.getY(), well.brighter (0.15f), cx, slot.getY() + 10.0f, false));
+        g.fillRoundedRectangle (slot.reduced (1.0f), 1.5f);
 
         // parte "piena" del canale, dal fondo alla posizione del cursore
         g.setColour (blue.withAlpha (0.55f));
@@ -415,13 +420,18 @@ public:
         // cursore
         const float capW = 32.0f, capH = 20.0f;
         juce::Rectangle<float> cap (cx - capW * 0.5f, sliderPos - capH * 0.5f, capW, capH);
-        g.setColour (juce::Colours::black.withAlpha (0.5f));
-        g.fillRoundedRectangle (cap.translated (0.0f, 1.5f), 4.0f);
+        for (int k = 3; k >= 1; --k)   // ombra morbida sotto il cursore (a strati, senza sfocatura: costa poco)
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.10f * (float) (4 - k)));
+            g.fillRoundedRectangle (cap.expanded ((float) k * 0.8f).translated (0.0f, (float) k * 1.4f + 1.0f), 3.0f);
+        }
         g.setGradientFill (juce::ColourGradient (capHi, cap.getX(), cap.getY(),
                                                  capLo, cap.getX(), cap.getBottom(), false));
-        g.fillRoundedRectangle (cap, 4.0f);
+        g.fillRoundedRectangle (cap, 2.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.7f));   // spigolo alto illuminato
+        g.drawHorizontalLine ((int) cap.getY() + 1, cap.getX() + 2.0f, cap.getRight() - 2.0f);
         g.setColour (juce::Colours::black.withAlpha (0.7f));
-        g.drawRoundedRectangle (cap, 4.0f, 1.0f);
+        g.drawRoundedRectangle (cap, 2.0f, 1.0f);
         g.setColour (juce::Colours::black.withAlpha (0.22f));
         for (int i = -1; i <= 1; i += 2)
             g.drawHorizontalLine ((int) (cap.getCentreY () + (float) i * 4.5f), cap.getX() + 4.0f, cap.getRight() - 4.0f);
@@ -464,13 +474,23 @@ public:
             g.drawLine (centre.x + r1 * sa, centre.y + r1 * ca, centre.x + r2 * sa, centre.y + r2 * ca, major ? 1.6f : 1.0f);
         }
 
-        // corpo
+        // corpo: ombra a strati sotto, anello in rilievo (luce dall'alto), calotta con riflesso
         const float rBody = R - 8.0f;
-        g.setColour (juce::Colours::black.withAlpha (0.45f));
-        g.fillEllipse (centre.x - rBody, centre.y - rBody + 1.5f, rBody * 2.0f, rBody * 2.0f);
-        g.setGradientFill (juce::ColourGradient (knobHi, centre.x, centre.y - rBody,
-                                                 knobLo, centre.x, centre.y + rBody, false));
+        for (int k = 3; k >= 1; --k)
+        {
+            const float rr = rBody + (float) k * 0.9f;
+            g.setColour (juce::Colours::black.withAlpha (0.12f * (float) (4 - k)));
+            g.fillEllipse (centre.x - rr, centre.y - rr + (float) k * 1.2f + 1.0f, rr * 2.0f, rr * 2.0f);
+        }
+        g.setGradientFill (juce::ColourGradient (knobHi.brighter (0.5f), centre.x, centre.y - rBody,
+                                                 knobLo.darker (0.4f), centre.x, centre.y + rBody, false));
         g.fillEllipse (centre.x - rBody, centre.y - rBody, rBody * 2.0f, rBody * 2.0f);
+        const float rCap = rBody * 0.80f;
+        g.setGradientFill (juce::ColourGradient (knobLo, centre.x, centre.y - rCap, knobHi, centre.x, centre.y + rCap, false));
+        g.fillEllipse (centre.x - rCap, centre.y - rCap, rCap * 2.0f, rCap * 2.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.22f), centre.x - rCap * 0.4f, centre.y - rCap * 0.7f,
+                                                 juce::Colours::white.withAlpha (0.0f), centre.x, centre.y, true));
+        g.fillEllipse (centre.x - rCap, centre.y - rCap, rCap * 2.0f, rCap * 2.0f);
         g.setColour (juce::Colours::black.withAlpha (0.7f));
         g.drawEllipse (centre.x - rBody, centre.y - rBody, rBody * 2.0f, rBody * 2.0f, 1.0f);
 

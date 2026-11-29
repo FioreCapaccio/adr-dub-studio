@@ -147,6 +147,13 @@ void InsertButton::paint (juce::Graphics& g)
     g.drawText (slot->name, getLocalBounds().withTrimmedLeft (18).withTrimmedRight (4), juce::Justification::centredLeft, true);
 }
 
+/** Nel mixer tutti i tasti sono rettangolari, come su una console. */
+static void makeButtonsSquare (juce::Component& c)
+{
+    for (auto* ch : c.getChildren())
+        if (auto* b = dynamic_cast<juce::TextButton*> (ch)) b->getProperties().set ("square", true);
+}
+
 //==============================================================================
 ChannelStrip::ChannelStrip (Project& p, PluginHost& h, std::shared_ptr<TrackLive> l, int id, bool isMaster, bool isAux)
     : trackId (id), project (p), host (h), live (std::move (l)), master (isMaster), aux (isAux)
@@ -338,6 +345,7 @@ ChannelStrip::ChannelStrip (Project& p, PluginHost& h, std::shared_ptr<TrackLive
         muteBtn.onClick = [this] { live->mute = muteBtn.getToggleState(); project.liveChanged(); };
         addAndMakeVisible (muteBtn);
     }
+    makeButtonsSquare (*this);
     syncFromLive();
 }
 
@@ -545,7 +553,9 @@ void ChannelStrip::paint (juce::Graphics& g)
         const auto sr = secRect[k].toFloat();
         g.setColour (well.interpolatedWith (panel, 0.35f));
         g.fillRect (sr);
-        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.setColour (juce::Colours::white.withAlpha (0.07f));   // bordo alto in luce, basso in ombra: la barra sembra in rilievo
+        g.drawHorizontalLine ((int) sr.getY(), sr.getX(), sr.getRight());
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
         g.drawHorizontalLine ((int) sr.getBottom() - 1, sr.getX(), sr.getRight());
         drawCaption (g, secName[k], secRect[k], juce::Justification::centred, dim);
     }
@@ -574,7 +584,10 @@ void ChannelStrip::paint (juce::Graphics& g)
         const auto fz = faderZone.toFloat();
         g.setGradientFill (juce::ColourGradient (silverHi, 0.0f, fz.getY(), silverLo, 0.0f, fz.getBottom(), false));
         g.fillRect (fz);
-        g.setColour (juce::Colours::white.withAlpha (0.55f));
+        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.30f), 0.0f, fz.getY(),   // il pannello sembra incassato sotto la sezione sopra
+                                                 juce::Colours::transparentBlack, 0.0f, fz.getY() + 8.0f, false));
+        g.fillRect (fz.withHeight (8.0f));
+        g.setColour (juce::Colours::black.withAlpha (0.5f));
         g.drawHorizontalLine ((int) fz.getY(), fz.getX(), fz.getRight());
     }
 
@@ -590,6 +603,8 @@ void ChannelStrip::paint (juce::Graphics& g)
 
     g.setColour (border);
     g.drawRect (b, 1.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.06f));   // spigolo sinistro in luce: ogni canale sembra un modulo a se'
+    g.drawVerticalLine ((int) b.getX() + 1, b.getY() + 3.0f, b.getBottom());
     if (selected)
     {
         g.setColour (blue.withAlpha (0.9f));
@@ -788,6 +803,8 @@ LoudnessPanel::LoudnessPanel (Project& p, Loudness::Meter& m) : project (p), met
     resetBtn.setTooltip (TRANS ("Azzera la misura integrata, il loudness range e i picchi"));
     resetBtn.onClick = [this] { meter.requestReset(); tpDb = -100.0f; integ = -100.0f; repaint(); };
     addAndMakeVisible (resetBtn);
+    resetBtn.getProperties().set ("square", true);
+    gateBtn.getProperties().set ("square", true);
     gateBtn.setClickingTogglesState (true);
     gateBtn.setTooltip (TRANS ("Misura dialogue-gated: il loudness integrato conta solo i blocchi in cui c'e' parlato (stima per banda 300-3400 Hz). Cambiando modo la misura riparte"));
     gateBtn.onClick = [this] { meter.dialogueGate = gateBtn.getToggleState(); meter.requestReset(); tpDb = -100.0f; integ = -100.0f; repaint(); };
@@ -936,6 +953,7 @@ MixerView::MixerView (Project& p, PluginHost& h, Loudness::Meter& lm, SpectrumVi
         t->setClickingTogglesState (false);
         t->setColour (juce::TextButton::buttonOnColourId, yellow);
         t->setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+        t->getProperties().set ("square", true);
         addAndMakeVisible (*t);
     }
     tabLoud.onClick = [this] { showAnalysis (false); };
