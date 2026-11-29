@@ -12,6 +12,7 @@
 #include "EditBar.h"
 #include "ExportEngine.h"
 #include "MixerView.h"
+#include "ResourceMonitor.h"
 #include "TimelineView.h"
 #include "VideoViewer.h"
 
@@ -170,6 +171,8 @@ private:
     std::unique_ptr<MixerView> mixer;
     VideoViewer viewer;
     LevelMeter inMeter;
+    // carico del computer (CPU / RAM / disco) accanto al timecode; il disco controllato e' quello della sessione
+    ResourceMonitor resMon { [this] { return project != nullptr ? project->getFile().getParentDirectory() : juce::File(); } };
 
     theme::IconButton rewindBtn { theme::IconButton::Icon::Rewind, theme::blue },
                       playBtn   { theme::IconButton::Icon::Play, theme::green },

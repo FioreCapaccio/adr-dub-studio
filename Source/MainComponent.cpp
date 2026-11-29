@@ -289,6 +289,7 @@ MainComponent::MainComponent()
     viewer.onOffsetChanged = [this] (double s) { project->setVideoOffset (s); timeline->repaint(); };
     viewer.tcFormatter = [this] (double s) { return project->formatTc (s); };
     addAndMakeVisible (inMeter);
+    addAndMakeVisible (resMon);
 
     for (juce::Button* b : std::initializer_list<juce::Button*> { &rewindBtn, &playBtn, &pauseBtn, &stopBtn, &recBtn, &loopBtn, &snapBtn, &followBtn, &monBtn, &preBtn, &zoomOutBtn, &zoomInBtn,
                      &fitBtn, &importBtn, &exportBtn, &addTrackBtn, &videoBtn, &mixerBtn, &exitBtn })
@@ -659,6 +660,13 @@ void MainComponent::resized()
     const int tcW = 220;
     const int tcX = juce::jlimit (area.getX(), juce::jmax (area.getX(), area.getRight() - tcW), getWidth() / 2 - tcW / 2);
     timeBox = juce::Rectangle<int> (tcX, area.getY(), tcW, area.getHeight());
+    {
+        // monitor delle risorse a destra del timecode, se c'e' spazio prima dei pulsanti di destra
+        const int rmW = 236, rmX = timeBox.getRight() + 10;
+        const bool fits = rmX + rmW <= area.getRight();
+        resMon.setVisible (fits);
+        if (fits) resMon.setBounds (rmX, area.getY(), rmW, area.getHeight());
+    }
 
     layoutAll();
     repaint (0, 0, getWidth(), toolbarH);

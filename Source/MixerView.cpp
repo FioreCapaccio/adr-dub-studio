@@ -19,12 +19,24 @@ void LevelMeter::setLevels (float l, float r)
         if (db >= holdDb[i]) { holdDb[i] = db; holdCount[i] = 45; }
         else if (--holdCount[i] <= 0) holdDb[i] = juce::jmax (-80.0f, holdDb[i] - 1.0f);
     }
+    // ridisegna solo se qualcosa si vede cambiare: con molte tracce ferme o silenziose evita decine di ridisegni al secondo
+    const float now[5] { juce::jmax (-61.0f, dispDb[0]), juce::jmax (-61.0f, dispDb[1]), juce::jmax (-61.0f, holdDb[0]), juce::jmax (-61.0f, holdDb[1]), peakMaxDb };
+    bool changed = false;
+    for (int k = 0; k < 5; ++k)
+        if (std::abs (now[k] - shown[k]) > (k == 4 ? 0.05f : 0.25f)) { changed = true; break; }
+    if (! changed) return;
+    std::copy (std::begin (now), std::end (now), std::begin (shown));
     repaint();
 }
 
 void LevelMeter::paint (juce::Graphics& g)
 {
     auto b = getLocalBounds().toFloat();
+    if (isOpaque())
+    {
+        g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bgBottom, 0.0f, b.getBottom(), false));
+        g.fillRect (b);
+    }
     if (showScale)
     {
         // valore numerico del picco massimo (clic per azzerare); rosso se ha superato 0 dBFS
@@ -745,6 +757,11 @@ void ChannelStrip::resized()
     r.removeFromBottom (2);
     auto m = r.removeFromRight (18 + LevelMeter::scaleWidth);
     meter.setBounds (m.withTrimmedBottom (6));
+    {
+        // il misuratore si disegna da solo lo sfondo argentato nel punto in cui sta: cosi' e' opaco
+        auto at = [this] (int yy) { return silverHi.interpolatedWith (silverLo, juce::jlimit (0.0f, 1.0f, (float) (yy - faderZone.getY()) / (float) juce::jmax (1, faderZone.getHeight()))); };
+        meter.setBackground (at (meter.getY()), at (meter.getBottom()));
+    }
     if (master)   // riduzione del limiter a sinistra del fader: non copre la sua scala
     {
         r.removeFromLeft (4);

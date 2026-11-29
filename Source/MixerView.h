@@ -17,6 +17,8 @@ public:
     /** Mostra la scala numerica (dB) a destra delle barre: serve una larghezza di almeno 36 px. */
     void setShowScale (bool on) { showScale = on; repaint(); }
     void setOnLight (bool on) { onLight = on; repaint(); }   // scala con scritte scure (sul pannello argentato)
+    /** Sfondo proprio (sfumato dall'alto in basso): il misuratore diventa opaco e ridisegnarlo non ridisegna la striscia sotto. */
+    void setBackground (juce::Colour top, juce::Colour bottom) { bgTop = top; bgBottom = bottom; setOpaque (true); repaint(); }
     static constexpr int scaleWidth = 20, readoutHeight = 15;
     /** Azzera il picco massimo mostrato. */
     void resetPeak() { peakMaxDb = -80.0f; repaint(); }
@@ -28,6 +30,8 @@ private:
     int holdCount[2] { 0, 0 };
     bool showScale = false, onLight = false;
     float peakMaxDb = -80.0f;   // picco massimo dall'ultimo azzeramento
+    float shown[5] { 1.0e9f, 1.0e9f, 1.0e9f, 1.0e9f, 1.0e9f };   // valori dell'ultimo disegno: se non cambiano non si ridisegna
+    juce::Colour bgTop, bgBottom;
 };
 
 /** Una riga della pila degli inserti plug-in. */

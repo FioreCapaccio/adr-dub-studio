@@ -106,6 +106,7 @@ target_sources(ArotronStudio PRIVATE
     Source/AdrPanel.cpp
     Source/TimelineView.cpp
     Source/MixerView.cpp
+    Source/ResourceMonitor.cpp
     Source/SpectrumView.cpp
     Source/SampleEditor.cpp
     Source/Pool.cpp

@@ -28,6 +28,7 @@
 #include "ThemeManager.h"
 #include "ThemeEditor.h"
 #include "MixerView.h"
+#include "ResourceMonitor.h"
 #include "Lang.h"
 #include "License.h"
 #include "StemEngine.h"
@@ -146,6 +147,7 @@ private:
         stepAutoFollow();
         stepZoomPlayhead();
         stepInputs();
+        stepResources();
         stepVoices();
         stepLivePeaks();
         stepAdrMonitor();
@@ -2960,6 +2962,26 @@ private:
     }
 
     // spostando un clip, l'automazione sotto di lui lo segue (anche su un'altra traccia, da tastiera, in Shuffle)
+    // monitor delle risorse: letture plausibili di CPU, memoria e disco
+    void stepResources()
+    {
+        fc::ResourceReader rr;
+        const auto first = rr.read();
+        juce::Thread::sleep (300);
+        auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("selftest_resmon.bin");
+        {
+            juce::MemoryBlock mb (4 * 1024 * 1024, true);
+            tmp.replaceWithData (mb.getData(), mb.getSize());   // un po' di scrittura su disco da misurare
+        }
+        const auto v = rr.read();
+        tmp.deleteFile();
+        expect (! first.valid && v.valid, "risorse: la prima lettura serve solo da riferimento, la seconda e' valida");
+        expect (v.cpu >= 0.0f && v.cpu <= 100.0f && v.appCpu >= 0.0f && v.appCpu <= 100.0f, "risorse: CPU fra 0 e 100% (" + juce::String (v.cpu, 1) + "%, app " + juce::String (v.appCpu, 1) + "%)");
+        expect (v.ramTotalGB > 0.5 && v.ramUsedGB > 0.0 && v.ramUsedGB <= v.ramTotalGB && v.appRamGB > 0.0,
+                "risorse: memoria usata " + juce::String (v.ramUsedGB, 1) + " di " + juce::String (v.ramTotalGB, 1) + " GB, app " + juce::String (v.appRamGB, 2) + " GB");
+        expect (v.diskMBs >= 0.0, "risorse: velocita' del disco " + juce::String (v.diskMBs, 1) + " MB/s");
+    }
+
     // ingresso di registrazione per traccia: un microfono per traccia, e il predefinito delle Impostazioni
     void stepInputs()
     {

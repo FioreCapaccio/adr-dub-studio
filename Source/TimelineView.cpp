@@ -576,18 +576,18 @@ void TimelineView::drawHeader (juce::Graphics& g, int ti)
     {
         // manopola graduata del guadagno in ingresso (-24..+24 dB): trascina in alto/in basso, Maiusc = fine, doppio clic = 0 dB
         const auto kr = trimRect (ti);
-        const float k = narrowHeader() ? 0.7f : 1.0f;   // scala della manopola
+        const float k = 1.15f;   // manopola grande, con la graduazione ben visibile
         const float cx = (float) kr.getCentreX(), cy = (float) kr.getY() + 21.0f * k;
         const float trim = t.live->trimDb.load();
         const float a0 = juce::MathConstants<float>::pi * 1.25f, a1 = juce::MathConstants<float>::pi * 2.75f;
         auto angleOf = [&] (float db) { return a0 + (a1 - a0) * (db + 24.0f) / 48.0f; };
         auto pt = [&] (float ang, float rad) { return juce::Point<float> (cx + rad * std::sin (ang), cy - rad * std::cos (ang)); };
-        for (int k = -24; k <= 24; k += 6)   // graduazione ogni 6 dB, il tratto dello zero piu' lungo
+        for (int d = -24; d <= 24; d += 3)   // graduazione ogni 3 dB, piu' marcata ogni 12, lo zero piu' lungo
         {
-            const float ang = angleOf ((float) k);
-            const bool zero = k == 0;
-            g.setColour (zero ? text.withAlpha (0.95f) : dim.withAlpha (0.8f));
-            g.drawLine (juce::Line<float> (pt (ang, (zero ? 15.0f : 16.5f) * k), pt (ang, 20.5f * k)), zero ? 1.8f : 1.2f);
+            const float ang = angleOf ((float) d);
+            const bool zero = d == 0, major = d % 12 == 0;
+            g.setColour (zero ? text : (major ? text.withAlpha (0.75f) : dim.withAlpha (0.7f)));
+            g.drawLine (juce::Line<float> (pt (ang, (zero ? 14.5f : (major ? 16.0f : 17.5f)) * k), pt (ang, 20.5f * k)), zero ? 2.0f : (major ? 1.5f : 1.0f));
         }
         juce::Path arc;   // arco colorato dallo zero al valore attuale
         arc.addCentredArc (cx, cy, 18.5f * k, 18.5f * k, 0.0f, angleOf (0.0f), angleOf (trim), true);
@@ -600,11 +600,11 @@ void TimelineView::drawHeader (juce::Graphics& g, int ti)
         g.drawEllipse (cx - rb, cy - rb, rb * 2.0f, rb * 2.0f, 1.0f);
         g.setColour (juce::Colours::white);
         g.drawLine (juce::Line<float> (pt (angleOf (trim), 4.0f * k), pt (angleOf (trim), 11.0f * k)), 2.0f);
-        if (h >= 72 && ! narrowHeader())   // nell'intestazione stretta il valore cadrebbe sopra IN: resta nel suggerimento
+        if (h >= 76)
         {
             g.setColour (dim);
             g.setFont (mono (9.5f));
-            g.drawText ((trim > 0.05f ? "+" : "") + juce::String (trim, 1) + TRANS (" dB"), juce::Rectangle<int> (kr.getX() - 4, (int) cy + 22, kr.getWidth() + 8, 12), juce::Justification::centred);
+            g.drawText ((trim > 0.05f ? "+" : "") + juce::String (trim, 1) + TRANS (" dB"), juce::Rectangle<int> (kr.getX() - 4, (int) (cy + 22.0f * k), kr.getWidth() + 8, 12), juce::Justification::centred);
         }
     }
 
