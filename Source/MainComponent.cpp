@@ -4954,6 +4954,7 @@ void MainComponent::layoutStrip()
     b = juce::Rectangle<int> (x, b.getY(), stripControlsW, b.getHeight());
     auto put = [&b] (juce::Component& c, int w, int gap = 4) { c.setBounds (b.removeFromLeft (w)); b.removeFromLeft (gap); };
     put (rewindBtn, 32); put (playBtn, 38); put (pauseBtn, 32); put (stopBtn, 32); put (recBtn, 38, 16);
+    for (auto* sb : { &prevMarkBtn, &nextMarkBtn, &stripPosBtn }) sb->getProperties().set ("square", true);   // come i tasti del trasporto
     tcCaption = b.removeFromLeft (66);
     put (tcEdit, 130, 16);
     markerCaption = b.removeFromLeft (56);

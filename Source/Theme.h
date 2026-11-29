@@ -92,6 +92,7 @@ inline void drawCaption (juce::Graphics& g, const juce::String& s, juce::Rectang
     'bounds' e' l'area del componente: il corpo lascia 2 px in basso per l'ombra. Ritorna l'area del corpo (dove stanno testo e icone). */
 inline juce::Rectangle<float> draw3dButton (juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour base, float radius, bool on, bool down, juce::Colour edgeOn = juce::Colours::transparentBlack)
 {
+    radius = juce::jmin (radius, 1.5f);   // stile console: tutti i tasti dell'app sono rettangolari
     auto body = bounds.reduced (1.0f, 1.0f);
     body.removeFromBottom (2.0f);
     if (down) body = body.translated (0.0f, 1.0f);
@@ -140,7 +141,7 @@ public:
 
         juce::Colour base = on ? active.darker (0.45f) : panelHi;
         if (over && ! down) base = base.brighter (0.10f);
-        r = draw3dButton (g, getLocalBounds().toFloat(), base, 7.0f, on, down, active);
+        r = draw3dButton (g, getLocalBounds().toFloat(), base, 1.5f, on, down, active);   // tasti del trasporto rettangolari, come sulla console
 
         auto ir = r.withSizeKeepingCentre (r.getHeight() * 0.38f, r.getHeight() * 0.38f);
         juce::Colour ic = theme::text;

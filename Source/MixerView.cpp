@@ -667,7 +667,7 @@ void ChannelStrip::resized()
     panLabel = sendCaptionA = sendCaptionB = sendLabelA = sendLabelB = ceilLabel = {};
 
     // finestra del mixer bassa: spariscono prima ingresso e inserti, poi pan e mandate, cosi' il fader resta alto
-    const int level = getHeight() >= 470 ? 0 : (getHeight() >= 340 ? 1 : 2);
+    const int level = getHeight() >= 480 ? 0 : (getHeight() >= 350 ? 1 : 2);
     auto show = [] (bool on, std::initializer_list<juce::Component*> cs) { for (auto* c : cs) c->setVisible (on); };
     auto section = [&] (size_t k, const juce::String& n)
     {
@@ -734,9 +734,10 @@ void ChannelStrip::resized()
         auto labs = r.removeFromTop (13);
         sendLabelA = labs.removeFromLeft (labs.getWidth() / 2).reduced (3, 0);
         sendLabelB = labs.reduced (3, 0);
-        auto knobs = r.removeFromTop (36);
-        sendA.setBounds (knobs.removeFromLeft (knobs.getWidth() / 2).withSizeKeepingCentre (36, 36));
-        sendB.setBounds (knobs.withSizeKeepingCentre (36, 36));
+        const int ks = juce::jmin (46, r.getWidth() / 2);   // manopole delle mandate grandi quanto la meta' del canale
+        auto knobs = r.removeFromTop (ks);
+        sendA.setBounds (knobs.removeFromLeft (knobs.getWidth() / 2).withSizeKeepingCentre (ks, ks));
+        sendB.setBounds (knobs.withSizeKeepingCentre (ks, ks));
         auto caps = r.removeFromTop (11);
         sendCaptionA = caps.removeFromLeft (caps.getWidth() / 2);
         sendCaptionB = caps;
@@ -750,7 +751,7 @@ void ChannelStrip::resized()
     {
         if (level < 2)
         {
-            pan.setBounds (r.removeFromTop (36).withSizeKeepingCentre (38, 36));
+            pan.setBounds (r.removeFromTop (48).withSizeKeepingCentre (52, 48));
             panLabel = r.removeFromTop (10);
         }
         auto row = r.removeFromTop (22).reduced (0, 1);
