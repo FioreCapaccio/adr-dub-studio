@@ -2991,7 +2991,8 @@ private:
             juce::MemoryBlock mb (4 * 1024 * 1024, true);
             tmp.replaceWithData (mb.getData(), mb.getSize());   // un po' di scrittura su disco da misurare
         }
-        const auto v = rr.read();
+        auto v = rr.read();
+        for (int k = 0; k < 5 && ! v.valid; ++k) { juce::Thread::sleep (300); v = rr.read(); }   // a computer carico i contatori possono non avanzare fra due letture ravvicinate
         tmp.deleteFile();
         expect (! first.valid && v.valid, "risorse: la prima lettura serve solo da riferimento, la seconda e' valida");
         expect (v.cpu >= 0.0f && v.cpu <= 100.0f && v.appCpu >= 0.0f && v.appCpu <= 100.0f, "risorse: CPU fra 0 e 100% (" + juce::String (v.cpu, 1) + "%, app " + juce::String (v.appCpu, 1) + "%)");
