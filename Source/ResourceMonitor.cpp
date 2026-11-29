@@ -180,18 +180,18 @@ void ResourceMonitor::paint (juce::Graphics& g)
     const juce::Colour level = mode == Disk ? blue.brighter (0.3f) : (pct < 60.0f ? green : (pct < 85.0f ? yellow : accent));
 
     // valore principale e dettaglio
-    juce::String big, small;
+    juce::String big, detail;   // non "small": su Windows e' una macro dei file di sistema
     auto gb = [] (double v) { return juce::String (v, v < 10.0 ? 1 : 0) + " GB"; };
     if (! now.valid) big = "--";
-    else if (mode == Cpu) { big = juce::String ((int) std::lround (now.cpu)) + "%"; small = TRANS ("app ") + juce::String ((int) std::lround (now.appCpu)) + "%"; }
-    else if (mode == Ram) { big = juce::String ((int) std::lround (pct)) + "%"; small = gb (now.ramUsedGB) + " / " + gb (now.ramTotalGB) + TRANS (" - app ") + gb (now.appRamGB); }
-    else { big = juce::String (now.diskMBs, now.diskMBs < 10.0 ? 1 : 0) + " MB/s"; small = freeGB >= 0.0 ? TRANS ("liberi ") + gb (freeGB) : juce::String(); }
+    else if (mode == Cpu) { big = juce::String ((int) std::lround (now.cpu)) + "%"; detail = TRANS ("app ") + juce::String ((int) std::lround (now.appCpu)) + "%"; }
+    else if (mode == Ram) { big = juce::String ((int) std::lround (pct)) + "%"; detail = gb (now.ramUsedGB) + " / " + gb (now.ramTotalGB) + TRANS (" - app ") + gb (now.appRamGB); }
+    else { big = juce::String (now.diskMBs, now.diskMBs < 10.0 ? 1 : 0) + " MB/s"; detail = freeGB >= 0.0 ? TRANS ("liberi ") + gb (freeGB) : juce::String(); }
 
     auto top = lcd.removeFromTop (14);
     drawCaption (g, juce::translate (modeNames[mode]), top, juce::Justification::centredLeft, dim);
     g.setColour (dim);
     g.setFont (mono (9.5f));
-    g.drawText (small, top, juce::Justification::centredRight, true);
+    g.drawText (detail, top, juce::Justification::centredRight, true);
 
     auto valueArea = lcd.removeFromTop (20);
     g.setColour (now.valid ? level : dim);
