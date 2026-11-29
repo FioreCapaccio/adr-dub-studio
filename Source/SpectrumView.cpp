@@ -147,21 +147,8 @@ void SpectrumView::timerCallback()
 
 void SpectrumView::paint (juce::Graphics& g)
 {
-    auto b = getLocalBounds().toFloat().reduced (3.0f);
-    juce::Path shape;
-    shape.addRoundedRectangle (b, 8.0f);
-    g.setGradientFill (juce::ColourGradient (panelTop, 0.0f, b.getY(), panel, 0.0f, b.getBottom(), false));
-    g.fillPath (shape);
-    {
-        juce::Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (shape);
-        g.setGradientFill (juce::ColourGradient (blue.withAlpha (0.30f), 0.0f, b.getY(), blue.withAlpha (0.08f), 0.0f, b.getY() + 26.0f, false));
-        g.fillRect (b.withHeight (26.0f));
-        g.setColour (blue);
-        g.fillRect (b.getX(), b.getY() + 25.0f, b.getWidth(), 2.0f);
-    }
-    g.setColour (border);
-    g.drawRoundedRectangle (b, 8.0f, 1.0f);
+    const auto b = getLocalBounds().toFloat().reduced (1.0f, 0.0f);
+    drawConsoleModule (g, b, 30.0f);
 
     const auto p = plot();
     g.setColour (well);

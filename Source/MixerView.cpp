@@ -599,12 +599,12 @@ void ChannelStrip::paint (juce::Graphics& g)
         {
             const float ty = (float) grRect.getY() + 1.0f + (float) (grRect.getHeight() - 2) * (float) db / 12.0f;
             g.setColour (ink.withAlpha (0.7f));
-            g.drawHorizontalLine ((int) ty, (float) grRect.getX() - 3.0f, (float) grRect.getX());
+            g.drawHorizontalLine ((int) ty, (float) grRect.getRight(), (float) grRect.getRight() + 3.0f);
         }
         drawCaption (g, TRANS ("GR"), juce::Rectangle<int> (grRect.getX() - 6, grRect.getBottom() + 1, grRect.getWidth() + 12, 12), juce::Justification::centred, ink);
         g.setColour (grHold > 0.1f ? juce::Colour (0xff8a5a00) : ink.withAlpha (0.8f));   // lettura numerica della riduzione
         g.setFont (mono (9.0f));
-        g.drawText ((grHold > 0.05f ? "-" : "") + juce::String (grHold, 1), juce::Rectangle<int> (grRect.getX() - 10, grRect.getY() - 14, grRect.getWidth() + 20, 12), juce::Justification::centred);
+        g.drawText ((grHold > 0.05f ? "-" : "") + juce::String (grHold, 1), juce::Rectangle<int> (grRect.getX() - 3, grRect.getY() - 14, 30, 12), juce::Justification::centredLeft);
     }
 
     if (! master && ! aux)
@@ -745,10 +745,11 @@ void ChannelStrip::resized()
     r.removeFromBottom (2);
     auto m = r.removeFromRight (18 + LevelMeter::scaleWidth);
     meter.setBounds (m.withTrimmedBottom (6));
-    if (master)
+    if (master)   // riduzione del limiter a sinistra del fader: non copre la sua scala
     {
-        r.removeFromRight (3);
-        grRect = r.removeFromRight (12).withTrimmedTop (LevelMeter::readoutHeight + 4).withTrimmedBottom (20);
+        r.removeFromLeft (4);
+        grRect = r.removeFromLeft (12).withTrimmedTop (LevelMeter::readoutHeight + 4).withTrimmedBottom (20);
+        r.removeFromLeft (2);
     }
     fader.setBounds (r);
 }
@@ -809,23 +810,7 @@ void LoudnessPanel::timerCallback()
 
 void LoudnessPanel::paint (juce::Graphics& g)
 {
-    auto b = getLocalBounds().toFloat().reduced (3.0f);
-    juce::Path shape;
-    shape.addRoundedRectangle (b, 8.0f);
-    g.setGradientFill (juce::ColourGradient (panelTop, 0.0f, b.getY(), panel, 0.0f, b.getBottom(), false));
-    g.fillPath (shape);
-    {
-        juce::Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (shape);
-        g.setGradientFill (juce::ColourGradient (blue.withAlpha (0.30f), 0.0f, b.getY(), blue.withAlpha (0.08f), 0.0f, b.getY() + 26.0f, false));
-        g.fillRect (b.withHeight (26.0f));
-        g.setColour (blue);
-        g.fillRect (b.getX(), b.getY() + 25.0f, b.getWidth(), 2.0f);
-    }
-    g.setColour (border);
-    g.drawRoundedRectangle (b, 8.0f, 1.0f);
-    g.setColour (text);
-    g.setFont (font (12.0f, true));
+    drawConsoleModule (g, getLocalBounds().toFloat().reduced (1.0f, 0.0f), 30.0f);
 
     const auto& std_ = Loudness::standards()[(size_t) juce::jlimit (0, (int) Loudness::standards().size() - 1, project.loudnessStandard)];
     const bool hasTarget = project.loudnessStandard > 0;
@@ -840,9 +825,11 @@ void LoudnessPanel::paint (juce::Graphics& g)
 
         auto f = bigBox.toFloat();
         g.setColour (well);
-        g.fillRoundedRectangle (f, 8.0f);
+        g.fillRoundedRectangle (f, 2.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.drawHorizontalLine ((int) f.getY(), f.getX(), f.getRight());
         g.setColour (hasTarget && integ > -99.0f ? c.withAlpha (0.7f) : border);
-        g.drawRoundedRectangle (f.reduced (0.5f), 8.0f, 1.0f);
+        g.drawRoundedRectangle (f.reduced (0.5f), 2.0f, 1.0f);
         drawCaption (g, meter.dialogueGate.load() ? TRANS ("Integrato - solo parlato (LUFS)") + "  " + juce::String ((int) std::lround (meter.speechShare.load() * 100.0f)) + "%" : TRANS ("Integrato (LUFS)"), bigBox.withTrimmedLeft (12).withHeight (18).translated (0, 4), juce::Justification::centredLeft);
         g.setColour (c);
         g.setFont (mono (34.0f));
@@ -865,7 +852,7 @@ void LoudnessPanel::paint (juce::Graphics& g)
         g.drawText (fmt (mom), barBox.withHeight (13), juce::Justification::centredRight);
 
         g.setColour (well);
-        g.fillRoundedRectangle (f, 3.0f);
+        g.fillRoundedRectangle (f, 2.0f);
         if (hasTarget)
         {
             g.setColour (green.withAlpha (0.22f));
@@ -894,12 +881,15 @@ void LoudnessPanel::paint (juce::Graphics& g)
     auto row = [&] (const juce::String& label, const juce::String& value, juce::Colour c)
     {
         auto r = rows.removeFromTop (24);
-        g.setColour (border);
-        g.drawHorizontalLine (r.getBottom() - 1, (float) r.getX(), (float) r.getRight());
         drawCaption (g, label, r.withTrimmedRight (90), juce::Justification::centredLeft);
+        const auto box = r.removeFromRight (84).reduced (0, 2).toFloat();   // valore in una casella incassata, come un display della console
+        g.setColour (well);
+        g.fillRoundedRectangle (box, 2.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.drawHorizontalLine ((int) box.getY(), box.getX(), box.getRight());
         g.setColour (c);
         g.setFont (mono (14.0f));
-        g.drawText (value, r, juce::Justification::centredRight);
+        g.drawText (value, box.toNearestInt().withTrimmedRight (6), juce::Justification::centredRight);
     };
     row (TRANS ("Short-term (LUFS)"), fmt (st), text);
     row (TRANS ("Loudness range (LU)"), lra > 0.0f ? juce::String (lra, 1) : juce::String (juce::CharPointer_UTF8 ("--")), text);
@@ -927,7 +917,8 @@ MixerView::MixerView (Project& p, PluginHost& h, Loudness::Meter& lm, SpectrumVi
     for (auto* t : { &tabLoud, &tabSpec })
     {
         t->setClickingTogglesState (false);
-        t->setColour (juce::TextButton::buttonOnColourId, blue);
+        t->setColour (juce::TextButton::buttonOnColourId, yellow);
+        t->setColour (juce::TextButton::textColourOnId, juce::Colours::black);
         addAndMakeVisible (*t);
     }
     tabLoud.onClick = [this] { showAnalysis (false); };
@@ -1000,7 +991,7 @@ void MixerView::paint (juce::Graphics& g)
 void MixerView::resized()
 {
     auto r = getLocalBounds().withTrimmedTop (1);
-    masterStrip->setBounds (r.removeFromRight (stripW + 8).reduced (2));
+    masterStrip->setBounds (r.removeFromRight (stripW + 24).reduced (2));   // piu' largo: fader, riduzione del limiter e misuratore senza sovrapporsi
     const auto analysis = r.removeFromRight (344).reduced (2);
     loudnessPanel.setBounds (analysis);
     spectrum.setBounds (analysis);

@@ -61,6 +61,22 @@ inline juce::Font mono (float h)
     return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), h, juce::Font::bold));
 }
 
+/** Modulo in stile console: corpo grigio squadrato, con una barra-titolo scura alta headH in cima (0 = senza). */
+inline void drawConsoleModule (juce::Graphics& g, juce::Rectangle<float> b, float headH)
+{
+    g.setColour (panel);
+    g.fillRect (b);
+    if (headH > 0.0f)
+    {
+        g.setColour (well.interpolatedWith (panel, 0.35f));
+        g.fillRect (b.withHeight (headH));
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.drawHorizontalLine ((int) (b.getY() + headH) - 1, b.getX(), b.getRight());
+    }
+    g.setColour (border);
+    g.drawRect (b, 1.0f);
+}
+
 /** Etichetta in maiuscolo piccolo, per titoli di sezione. */
 inline void drawCaption (juce::Graphics& g, const juce::String& s, juce::Rectangle<int> r,
                          juce::Justification j = juce::Justification::centredLeft, juce::Colour c = dim)

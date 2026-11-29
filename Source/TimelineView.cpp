@@ -556,7 +556,7 @@ void TimelineView::drawHeader (juce::Graphics& g, int ti)
 
     auto drawBtn = [&] (juce::Rectangle<int> b, const char* label, bool on, juce::Colour onCol)
     {
-        const auto body = draw3dButton (g, b.toFloat().expanded (0.0f, 1.0f), on ? onCol : raisedHi, 4.0f, on, false, onCol.brighter (0.4f));
+        const auto body = draw3dButton (g, b.toFloat().expanded (0.0f, 1.0f), on ? onCol : raisedHi, 1.5f, on, false, onCol.brighter (0.4f));
         g.setColour (on ? juce::Colours::black.withAlpha (0.85f) : dim);
         g.setFont (font (11.5f, true));
         g.drawText (label, body.toNearestInt(), juce::Justification::centred);
@@ -576,7 +576,8 @@ void TimelineView::drawHeader (juce::Graphics& g, int ti)
     {
         // manopola graduata del guadagno in ingresso (-24..+24 dB): trascina in alto/in basso, Maiusc = fine, doppio clic = 0 dB
         const auto kr = trimRect (ti);
-        const float cx = (float) kr.getCentreX(), cy = (float) kr.getY() + 21.0f;
+        const float k = narrowHeader() ? 0.7f : 1.0f;   // scala della manopola
+        const float cx = (float) kr.getCentreX(), cy = (float) kr.getY() + 21.0f * k;
         const float trim = t.live->trimDb.load();
         const float a0 = juce::MathConstants<float>::pi * 1.25f, a1 = juce::MathConstants<float>::pi * 2.75f;
         auto angleOf = [&] (float db) { return a0 + (a1 - a0) * (db + 24.0f) / 48.0f; };
@@ -586,19 +587,20 @@ void TimelineView::drawHeader (juce::Graphics& g, int ti)
             const float ang = angleOf ((float) k);
             const bool zero = k == 0;
             g.setColour (zero ? text.withAlpha (0.95f) : dim.withAlpha (0.8f));
-            g.drawLine (juce::Line<float> (pt (ang, zero ? 15.0f : 16.5f), pt (ang, 20.5f)), zero ? 1.8f : 1.2f);
+            g.drawLine (juce::Line<float> (pt (ang, (zero ? 15.0f : 16.5f) * k), pt (ang, 20.5f * k)), zero ? 1.8f : 1.2f);
         }
         juce::Path arc;   // arco colorato dallo zero al valore attuale
-        arc.addCentredArc (cx, cy, 18.5f, 18.5f, 0.0f, angleOf (0.0f), angleOf (trim), true);
+        arc.addCentredArc (cx, cy, 18.5f * k, 18.5f * k, 0.0f, angleOf (0.0f), angleOf (trim), true);
         g.setColour ((trim > 0.05f ? juce::Colour (0xffff9f43) : (trim < -0.05f ? blue : dim)).withAlpha (0.85f));
         g.strokePath (arc, juce::PathStrokeType (2.2f));
-        g.setGradientFill (juce::ColourGradient (scrollThumb, cx, cy - 12.0f, raised, cx, cy + 12.0f, false));
-        g.fillEllipse (cx - 12.0f, cy - 12.0f, 24.0f, 24.0f);
+        const float rb = 12.0f * k;
+        g.setGradientFill (juce::ColourGradient (scrollThumb, cx, cy - rb, raised, cx, cy + rb, false));
+        g.fillEllipse (cx - rb, cy - rb, rb * 2.0f, rb * 2.0f);
         g.setColour (juce::Colours::black.withAlpha (0.6f));
-        g.drawEllipse (cx - 12.0f, cy - 12.0f, 24.0f, 24.0f, 1.0f);
+        g.drawEllipse (cx - rb, cy - rb, rb * 2.0f, rb * 2.0f, 1.0f);
         g.setColour (juce::Colours::white);
-        g.drawLine (juce::Line<float> (pt (angleOf (trim), 4.0f), pt (angleOf (trim), 11.0f)), 2.0f);
-        if (h >= 72)
+        g.drawLine (juce::Line<float> (pt (angleOf (trim), 4.0f * k), pt (angleOf (trim), 11.0f * k)), 2.0f);
+        if (h >= 72 && ! narrowHeader())   // nell'intestazione stretta il valore cadrebbe sopra IN: resta nel suggerimento
         {
             g.setColour (dim);
             g.setFont (mono (9.5f));
@@ -614,9 +616,9 @@ void TimelineView::drawHeader (juce::Graphics& g, int ti)
             const auto pr = paramRect (ti).toFloat();
             const int mode = t.live->autoMode.load();
             g.setColour (mode == 0 ? raised : (mode == 2 ? accent : green).withAlpha (0.28f));
-            g.fillRoundedRectangle (pr, 9.0f);
+            g.fillRoundedRectangle (pr, 2.0f);
             g.setColour (mode == 0 ? border : (mode == 2 ? accent : green).withAlpha (0.9f));
-            g.drawRoundedRectangle (pr.reduced (0.5f), 9.0f, 1.0f);
+            g.drawRoundedRectangle (pr.reduced (0.5f), 2.0f, 1.0f);
             g.setColour (mode == 0 ? dim : text);
             g.setFont (font (10.0f, true));
             g.drawText (autoParamName (t.live->autoParam.load()), pr.toNearestInt(), juce::Justification::centred);
@@ -629,9 +631,9 @@ void TimelineView::drawHeader (juce::Graphics& g, int ti)
             const auto ar = autoRect (ti).toFloat();
             const juce::Colour ac = mode == 2 ? accent : (mode == 1 ? green : raised);
             g.setColour (mode == 0 ? ac : ac.withAlpha (0.28f));
-            g.fillRoundedRectangle (ar, 9.0f);
+            g.fillRoundedRectangle (ar, 2.0f);
             g.setColour (mode == 0 ? border : ac.withAlpha (0.9f));
-            g.drawRoundedRectangle (ar.reduced (0.5f), 9.0f, 1.0f);
+            g.drawRoundedRectangle (ar.reduced (0.5f), 2.0f, 1.0f);
             g.setColour (mode == 0 ? dim : text);
             g.setFont (font (10.0f, true));
             g.drawText (mode == 2 ? TRANS ("SCRIVI") : (mode == 1 ? TRANS ("LEGGI") : "AUTO"), ar.toNearestInt(), juce::Justification::centred);
@@ -641,9 +643,9 @@ void TimelineView::drawHeader (juce::Graphics& g, int ti)
         {
         const auto ir = inputRect (ti).toFloat();
         g.setColour (armed ? accent.withAlpha (0.22f) : raised);
-        g.fillRoundedRectangle (ir, 9.0f);
+        g.fillRoundedRectangle (ir, 2.0f);
         g.setColour (armed ? accent.withAlpha (0.7f) : border);
-        g.drawRoundedRectangle (ir.reduced (0.5f), 9.0f, 1.0f);
+        g.drawRoundedRectangle (ir.reduced (0.5f), 2.0f, 1.0f);
         g.setColour (armed ? text : dim);
         g.setFont (font (10.5f, true));
         g.drawText (inputName (t.live->inputMode.load(), engine.defaultInput.load()), ir.toNearestInt(), juce::Justification::centred);
@@ -1406,7 +1408,7 @@ void TimelineView::paintBody (juce::Graphics& g)
         for (auto& t : s.tracks) anyHidden = anyHidden || t.hidden;
         auto btn = [&] (int part, const char* label, bool on, juce::Colour col)
         {
-            const auto body = draw3dButton (g, globalRect (part).toFloat(), on ? col : raisedHi, 4.0f, on, false, col.brighter (0.4f));
+            const auto body = draw3dButton (g, globalRect (part).toFloat(), on ? col : raisedHi, 1.5f, on, false, col.brighter (0.4f));
             g.setColour (on ? juce::Colours::black.withAlpha (0.85f) : dim);
             g.setFont (font (11.0f, true));
             g.drawText (label, body.toNearestInt(), juce::Justification::centred);

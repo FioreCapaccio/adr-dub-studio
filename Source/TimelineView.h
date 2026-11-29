@@ -138,7 +138,9 @@ private:
     juce::Rectangle<int> soloRect (int ti) const { return { headerW - knobW - 42, laneTop (ti) + 9 + nameRow (ti), 26, 20 }; }
     juce::Rectangle<int> inputRect (int ti) const { return { 160, laneTop (ti) + 36 + nameRow (ti), 46, 18 }; }
     juce::Rectangle<int> monRect (int ti) const { return { 134, laneTop (ti) + 36 + nameRow (ti), 22, 18 }; }   // ascolto in cuffia, accanto all'ingresso
-    juce::Rectangle<int> trimRect (int ti) const { return { headerW - knobW + 4, laneTop (ti) + 4, knobW - 10, 64 }; }   // manopola del guadagno in ingresso
+    juce::Rectangle<int> trimRect (int ti) const { return { headerW - knobW + 4, laneTop (ti) + 4, knobW - 10, narrowHeader() ? 32 : 64 }; }   // manopola del guadagno in ingresso
+    // intestazione stretta (layout Compatto): la manopola e' piu' piccola e resta sopra la riga AUTO / IN, senza coprirla
+    bool narrowHeader() const noexcept { return headerW < 250; }
     // vu-meter orizzontale in basso nell'intestazione: con la scala (traccia alta) o ridotto (traccia bassa)
     juce::Rectangle<int> meterRect (int ti) const   // sotto i pulsanti, con un margine dal bordo
     {
