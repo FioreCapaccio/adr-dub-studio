@@ -478,20 +478,18 @@ void MainComponent::paint (juce::Graphics& g)
     for (auto& c : capsules)
     {
         auto f = c.toFloat();
-        g.setColour (well);   // capsule rettangolari, come i moduli della console
-        g.fillRoundedRectangle (f, 2.0f);
-        g.setColour (border);
-        g.drawRoundedRectangle (f.reduced (0.5f), 2.0f, 1.0f);
+        drawRecessedPanel (g, f, well.darker (0.3f), well);   // capsule incavate con la cornicetta
     }
+
+    if (resMon.isVisible())   // vano del monitor delle risorse (il componente disegna solo il contenuto)
+        drawRecessedPanel (g, resMon.getBounds().toFloat(), well.darker (0.5f), well);
 
     // display del timecode
     {
         const bool rec = engine.isRecording();
         auto f = timeBox.toFloat();
-        g.setGradientFill (juce::ColourGradient (well.darker (0.5f), 0.0f, f.getY(), well, 0.0f, f.getBottom(), false));
-        g.fillRoundedRectangle (f, 2.0f);
-        g.setColour (rec ? accent : border);
-        g.drawRoundedRectangle (f.reduced (0.5f), 2.0f, rec ? 2.0f : 1.0f);
+        drawRecessedPanel (g, f, well.darker (0.5f), well);
+        if (rec) { g.setColour (accent); g.drawRect (f, 2.0f); }
 
         const int64_t pos = engine.getPosition();
         const double rate = project->getSampleRate();

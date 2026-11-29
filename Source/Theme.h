@@ -77,6 +77,27 @@ inline void drawConsoleModule (juce::Graphics& g, juce::Rectangle<float> b, floa
     g.drawRect (b, 1.0f);
 }
 
+/** Vano incavato con una cornicetta in rilievo intorno (capsule della barra in alto, timecode): la cornice sta 3 px fuori da r. */
+inline void drawRecessedPanel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour top, juce::Colour bottom)
+{
+    const auto frame = r.expanded (3.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.55f));   // filo scuro intorno alla cornice
+    g.drawRect (frame.expanded (1.0f), 1.0f);
+    g.setGradientFill (juce::ColourGradient (panelHi.brighter (0.25f), 0.0f, frame.getY(), panel.darker (0.25f), 0.0f, frame.getBottom(), false));
+    g.fillRect (frame);   // cornice: luce in alto, ombra in basso
+
+    g.setGradientFill (juce::ColourGradient (top, 0.0f, r.getY(), bottom, 0.0f, r.getBottom(), false));
+    g.fillRect (r);       // fondo del vano
+    g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.6f), 0.0f, r.getY(), juce::Colours::transparentBlack, 0.0f, r.getY() + 7.0f, false));
+    g.fillRect (r.withHeight (7.0f));   // ombra interna dall'alto
+    g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.35f), r.getX(), 0.0f, juce::Colours::transparentBlack, r.getX() + 5.0f, 0.0f, false));
+    g.fillRect (r.withWidth (5.0f));    // e da sinistra
+    g.setColour (juce::Colours::white.withAlpha (0.08f));
+    g.drawHorizontalLine ((int) r.getBottom() - 1, r.getX(), r.getRight());   // luce sul bordo basso interno
+    g.setColour (juce::Colours::black.withAlpha (0.8f));
+    g.drawRect (r, 1.0f);
+}
+
 /** Etichetta in maiuscolo piccolo, per titoli di sezione. */
 inline void drawCaption (juce::Graphics& g, const juce::String& s, juce::Rectangle<int> r,
                          juce::Justification j = juce::Justification::centredLeft, juce::Colour c = dim)
