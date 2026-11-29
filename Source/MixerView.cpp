@@ -55,7 +55,7 @@ void LevelMeter::paint (juce::Graphics& g)
             for (float p : placed) clash = clash || std::abs (y - p) < 10.0f;
             if (clash) continue;
             placed.push_back (y);
-            g.setColour (l.db == 0.0f ? text : (l.db > 0.0f ? accent.withAlpha (0.9f) : dim));
+            g.setColour (l.db == 0.0f ? (onLight ? ink : text) : (l.db > 0.0f ? (onLight ? accent.darker (0.3f) : accent.withAlpha (0.9f)) : (onLight ? ink.withAlpha (0.75f) : dim)));
             g.fillRect (scale.getX() + 1.0f, y - 0.5f, 3.0f, 1.0f);
             g.drawText (l.t, juce::Rectangle<float> (scale.getX() + 5.0f, y - 6.0f, scale.getWidth() - 5.0f, 12.0f).toNearestInt(),
                         juce::Justification::centredLeft, false);
@@ -104,13 +104,15 @@ void InsertButton::paint (juce::Graphics& g)
     auto r = getLocalBounds().toFloat().reduced (1.0f, 0.5f);
     if (slot == nullptr)
     {
-        g.setColour (well);
-        g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (border.withAlpha (0.8f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
-        g.setColour (dim.withAlpha (0.7f));
-        g.setFont (font (10.5f));
-        g.drawText (TRANS ("+  Insert"), getLocalBounds().withTrimmedLeft (8), juce::Justification::centredLeft);
+        g.setColour (well);   // slot vuoto incassato con il "+" al centro, come sulle console
+        g.fillRect (r);
+        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.drawHorizontalLine ((int) r.getY(), r.getX(), r.getRight());
+        g.setColour (juce::Colours::white.withAlpha (0.06f));
+        g.drawHorizontalLine ((int) r.getBottom() - 1, r.getX(), r.getRight());
+        g.setColour (dim.withAlpha (0.6f));
+        g.setFont (font (12.0f));
+        g.drawText ("+", getLocalBounds(), juce::Justification::centred);
         return;
     }
 
@@ -118,16 +120,17 @@ void InsertButton::paint (juce::Graphics& g)
     const bool ready = slot->ready.load();
     const bool byp = slot->bypass.load();
 
-    g.setGradientFill (juce::ColourGradient (panelHi.brighter (0.12f), 0.0f, r.getY(), panelHi, 0.0f, r.getBottom(), false));
-    g.fillRoundedRectangle (r, 4.0f);
+    const auto body = byp ? juce::Colour (0xff6b2b2b) : panelHi;   // in bypass lo slot diventa rosso scuro
+    g.setGradientFill (juce::ColourGradient (body.brighter (0.12f), 0.0f, r.getY(), body, 0.0f, r.getBottom(), false));
+    g.fillRect (r);
     g.setColour (err ? accent.withAlpha (0.7f) : border);
-    g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+    g.drawRect (r, 1.0f);
 
     const auto led = juce::Rectangle<float> (r.getX() + 6.0f, r.getCentreY() - 3.0f, 6.0f, 6.0f);
     g.setColour (err ? accent : (! ready ? yellow : (byp ? dim : green)));
     g.fillEllipse (led);
 
-    g.setColour (byp || err ? dim : text);
+    g.setColour (err ? dim : (byp ? text.withAlpha (0.6f) : text));
     g.setFont (font (10.5f, true));
     g.drawText (slot->name, getLocalBounds().withTrimmedLeft (18).withTrimmedRight (4), juce::Justification::centredLeft, true);
 }
@@ -195,6 +198,8 @@ ChannelStrip::ChannelStrip (Project& p, PluginHost& h, std::shared_ptr<TrackLive
     dbLabel.setColour (juce::Label::backgroundColourId, well);
     addAndMakeVisible (dbLabel);
     meter.setShowScale (true);
+    meter.setOnLight (true);
+    fader.getProperties().set ("onLight", true);
     meter.setTooltip (TRANS ("Picco massimo (dBFS). Clic per azzerare"));
     addAndMakeVisible (meter);
 
@@ -203,6 +208,7 @@ ChannelStrip::ChannelStrip (Project& p, PluginHost& h, std::shared_ptr<TrackLive
         pan.getProperties().set ("ticks", 9);
         pan.getProperties().set ("majorEvery", 4);
         pan.getProperties().set ("centered", true);
+        pan.getProperties().set ("onLight", true);
         pan.getProperties().set ("lblMin", "L");
         pan.getProperties().set ("lblMax", "R");
         pan.setRange (-1.0, 1.0, 0.01);
@@ -501,38 +507,81 @@ void ChannelStrip::mouseDown (const juce::MouseEvent& e)
 
 void ChannelStrip::paint (juce::Graphics& g)
 {
-    auto b = getLocalBounds().toFloat().reduced (3.0f);
-    juce::Path shape;
-    shape.addRoundedRectangle (b, 8.0f);
+    // corpo: colonna grigia squadrata, separata dalle vicine da un bordo scuro
+    const auto b = getLocalBounds().toFloat().reduced (1.0f, 0.0f);
+    g.setColour (selected ? panelTop : panel);
+    g.fillRect (b);
 
-    g.setGradientFill (juce::ColourGradient (selected ? panelHi : panelTop, 0.0f, b.getY(), panel, 0.0f, b.getBottom(), false));
-    g.fillPath (shape);
-
-    {
-        juce::Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (shape);
-        const juce::Colour c = master ? accent : colour;
-        g.setGradientFill (juce::ColourGradient (c.withAlpha (0.32f), 0.0f, b.getY(), c.withAlpha (0.10f), 0.0f, b.getY() + 26.0f, false));
-        g.fillRect (b.withHeight (26.0f));
-        g.setColour (c);
-        g.fillRect (b.getX(), b.getY() + 25.0f, b.getWidth(), 2.0f);
-    }
-
-    g.setColour (selected ? blue.withAlpha (0.9f) : border);
-    g.drawRoundedRectangle (b, 8.0f, selected ? 1.5f : 1.0f);
-
-    g.setColour (text);
-    g.setFont (font (12.0f, true));
+    // striscia del colore della traccia in alto, con icona e tipo
+    const juce::Colour c = master ? accent : colour;
+    g.setColour (c);
+    g.fillRect (b.getX(), b.getY(), b.getWidth(), 3.0f);
     const int type = (! master && ! aux) ? live->trackType.load() : 0;
     const bool badgeOn = ! master && ! aux && hasTrackBadge (badgeImage, badgeIcon, type);
-    g.drawText (master ? TRANS ("MASTER") : name, getLocalBounds().withHeight (type > 0 ? 22 : 28).withTrimmedTop (type > 0 ? 1 : 4).reduced (8, 0).withTrimmedLeft (badgeOn ? 20 : 0),
-                juce::Justification::centred, true);
-    if (badgeOn) drawTrackBadge (g, badgeImage, badgeIcon, type, juce::Rectangle<float> (7.0f, 5.0f, 18.0f, 18.0f), colour);
-    if (type > 0)   // tipo di traccia (dialogo, musica, effetti) sotto il nome
+    if (badgeOn) drawTrackBadge (g, badgeImage, badgeIcon, type, juce::Rectangle<float> (5.0f, 4.5f, 13.0f, 13.0f), colour);
     {
-        g.setColour (trackTypeColour (type));
-        g.setFont (font (8.5f, true));
-        g.drawText (trackTypeTag (type), getLocalBounds().withHeight (26).withTrimmedTop (15).reduced (8, 0), juce::Justification::centred);
+        auto head = getLocalBounds().withHeight (18).withTrimmedTop (3).reduced (4, 0).withTrimmedLeft (badgeOn ? 16 : 0);
+        g.setFont (font (9.0f, true));
+        g.setColour (type > 0 ? trackTypeColour (type) : dim);
+        g.drawText (type > 0 ? trackTypeTag (type) : (master ? juce::String ("OUT") : (aux ? juce::String ("BUS") : juce::String())), head, juce::Justification::centred, true);
+    }
+
+    // intestazioni delle sezioni
+    for (size_t k = 0; k < secRect.size(); ++k)
+    {
+        if (secRect[k].isEmpty()) continue;
+        const auto sr = secRect[k].toFloat();
+        g.setColour (well.interpolatedWith (panel, 0.35f));
+        g.fillRect (sr);
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.drawHorizontalLine ((int) sr.getBottom() - 1, sr.getX(), sr.getRight());
+        drawCaption (g, secName[k], secRect[k], juce::Justification::centred, dim);
+    }
+
+    // mandate: etichetta AUX su un tasto scuro con il filo colorato sotto
+    if (! master && ! aux)
+    {
+        const juce::Rectangle<int> labs[2] = { sendLabelA, sendLabelB };
+        for (int k = 0; k < 2; ++k)
+        {
+            if (labs[k].isEmpty()) continue;
+            const auto lr = labs[k].toFloat();
+            g.setColour (well);
+            g.fillRoundedRectangle (lr, 2.0f);
+            g.setColour (k == 0 ? yellow : blue);
+            g.fillRect (lr.getX() + 2.0f, lr.getBottom() - 2.0f, lr.getWidth() - 4.0f, 2.0f);
+            g.setColour (text);
+            g.setFont (font (9.0f, true));
+            g.drawText (k == 0 ? "AUX A" : "AUX B", labs[k].withTrimmedBottom (2), juce::Justification::centred);
+        }
+    }
+
+    // zona del fader: pannello argentato
+    if (! faderZone.isEmpty())
+    {
+        const auto fz = faderZone.toFloat();
+        g.setGradientFill (juce::ColourGradient (silverHi, 0.0f, fz.getY(), silverLo, 0.0f, fz.getBottom(), false));
+        g.fillRect (fz);
+        g.setColour (juce::Colours::white.withAlpha (0.55f));
+        g.drawHorizontalLine ((int) fz.getY(), fz.getX(), fz.getRight());
+    }
+
+    // targhetta del nome, chiara con scritta scura
+    if (! nameplate.isEmpty())
+    {
+        g.setColour (plate);
+        g.fillRect (nameplate);
+        g.setColour (ink);
+        g.setFont (font (11.0f, true));
+        g.drawText (master ? TRANS ("MASTER") : name, nameplate.reduced (3, 0), juce::Justification::centred, true);
+    }
+
+    g.setColour (border);
+    g.drawRect (b, 1.0f);
+    if (selected)
+    {
+        g.setColour (blue.withAlpha (0.9f));
+        g.drawRect (b, 1.5f);
     }
 
     if (master)
@@ -549,11 +598,11 @@ void ChannelStrip::paint (juce::Graphics& g)
         for (int db = 3; db <= 12; db += 3)   // scala della riduzione: 3, 6, 9, 12 dB
         {
             const float ty = (float) grRect.getY() + 1.0f + (float) (grRect.getHeight() - 2) * (float) db / 12.0f;
-            g.setColour (dim.withAlpha (0.7f));
+            g.setColour (ink.withAlpha (0.7f));
             g.drawHorizontalLine ((int) ty, (float) grRect.getX() - 3.0f, (float) grRect.getX());
         }
-        drawCaption (g, TRANS ("GR"), juce::Rectangle<int> (grRect.getX() - 6, grRect.getBottom() + 1, grRect.getWidth() + 12, 12), juce::Justification::centred);
-        g.setColour (grHold > 0.1f ? yellow : dim);   // lettura numerica della riduzione
+        drawCaption (g, TRANS ("GR"), juce::Rectangle<int> (grRect.getX() - 6, grRect.getBottom() + 1, grRect.getWidth() + 12, 12), juce::Justification::centred, ink);
+        g.setColour (grHold > 0.1f ? juce::Colour (0xff8a5a00) : ink.withAlpha (0.8f));   // lettura numerica della riduzione
         g.setFont (mono (9.0f));
         g.drawText ((grHold > 0.05f ? "-" : "") + juce::String (grHold, 1), juce::Rectangle<int> (grRect.getX() - 10, grRect.getY() - 14, grRect.getWidth() + 20, 12), juce::Justification::centred);
     }
@@ -568,38 +617,116 @@ void ChannelStrip::paint (juce::Graphics& g)
             const double v = knobs[k]->getValue();
             const bool on = v > -59.5, sel = live->autoParam.load() == AutoSendA + k;
             drawCaption (g, juce::String (k == 0 ? "A " : "B ") + (on ? juce::String (v, v > -9.95 ? 1 : 0) : juce::String ("off")),
-                         caps[k], juce::Justification::centred, sel ? yellow : (on ? blue : dim));
+                         caps[k], juce::Justification::centred, sel ? yellow : (on ? blue.brighter (0.3f) : dim));
         }
-    }
 
-    if (! master && ! aux)
-    {
         const float pv = live->pan.load();
         const juce::String ps = std::abs (pv) < 0.01f ? "C" : (pv < 0 ? "L" + juce::String ((int) std::round (-pv * 100)) : "R" + juce::String ((int) std::round (pv * 100)));
-        g.setColour (dim);
-        g.setFont (mono (10.5f));
+        g.setColour (ink);
+        g.setFont (mono (10.0f));
         g.drawText (ps, panLabel, juce::Justification::centred);
     }
 }
 
 void ChannelStrip::resized()
 {
-    auto r = getLocalBounds().reduced (5);
-    r.removeFromTop (28);
-    // finestra del mixer bassa: spariscono prima gli inserti e i tasti EQ/uscita/limiter, poi manopole e mandate, cosi' il fader resta alto
-    const int level = getHeight() >= 470 ? 0 : (getHeight() >= 360 ? 1 : 2);
+    constexpr int headH = 18, secH = 12, plateH = 18;
+    const bool track = ! master && ! aux;
+    auto r = getLocalBounds().reduced (4, 0);
+    r.removeFromTop (headH);
+    nameplate = getLocalBounds().reduced (2, 0).removeFromBottom (plateH + 2).withTrimmedBottom (2);
+    r.removeFromBottom (plateH + 2);
+    for (auto& sr : secRect) sr = {};
+    panLabel = sendCaptionA = sendCaptionB = sendLabelA = sendLabelB = ceilLabel = {};
+
+    // finestra del mixer bassa: spariscono prima ingresso e inserti, poi pan e mandate, cosi' il fader resta alto
+    const int level = getHeight() >= 470 ? 0 : (getHeight() >= 340 ? 1 : 2);
     auto show = [] (bool on, std::initializer_list<juce::Component*> cs) { for (auto* c : cs) c->setVisible (on); };
-    if (! master && ! aux)
+    auto section = [&] (size_t k, const juce::String& n)
+    {
+        secRect[k] = juce::Rectangle<int> (1, r.getY(), getWidth() - 2, secH);
+        secName[k] = n;
+        r.removeFromTop (secH + 2);
+    };
+
+    if (track)
     {
         show (level < 2, { &pan, &sendA, &sendB });
         show (level < 1, { &eqBtn, &routeBtn, &trackLimBtn, &trackLimMenuBtn });
-        panLabel = sendCaptionA = sendCaptionB = {};
+        if (level < 1)
+        {
+            section (0, TRANS ("INGRESSO"));
+            {
+                auto row2 = r.removeFromTop (21).reduced (0, 1);
+                eqBtn.setBounds (row2.removeFromLeft (34));
+                row2.removeFromLeft (3);
+                routeBtn.setBounds (row2);
+            }
+            {
+                auto row2 = r.removeFromTop (21).reduced (0, 1);
+                trackLimMenuBtn.setBounds (row2.removeFromRight (24));
+                row2.removeFromRight (2);
+                trackLimBtn.setBounds (row2);
+            }
+            r.removeFromTop (2);
+        }
+    }
+    else if (master)
+    {
+        show (level < 2, { &ceil });
+        section (0, TRANS ("LIMITER"));
+        limBtn.setBounds (r.removeFromTop (24).reduced (0, 1));
+        {
+            auto mrow = r.removeFromTop (22).reduced (0, 1);
+            monoBtn.setBounds (mrow.removeFromLeft (mrow.getWidth() / 2 - 2));
+            dimBtn.setBounds (mrow.withTrimmedLeft (4));
+        }
         if (level < 2)
         {
-            pan.setBounds (r.removeFromTop (46).withSizeKeepingCentre (46, 46));
-            panLabel = r.removeFromTop (12);
+            ceil.setBounds (r.removeFromTop (44).withSizeKeepingCentre (44, 44));
+            ceilLabel = r.removeFromTop (13);
         }
-        auto row = r.removeFromTop (26).reduced (2, 2);
+        r.removeFromTop (2);
+    }
+
+    for (auto& ins : inserts) ins.setVisible (level < 1);
+    if (level < 1)
+    {
+        section (1, TRANS ("INSERTI"));
+        for (auto& ins : inserts)
+        {
+            ins.setBounds (r.removeFromTop (17));
+            r.removeFromTop (1);
+        }
+        r.removeFromTop (2);
+    }
+
+    if (track && level < 2)
+    {
+        section (2, TRANS ("MANDATE"));
+        auto labs = r.removeFromTop (13);
+        sendLabelA = labs.removeFromLeft (labs.getWidth() / 2).reduced (3, 0);
+        sendLabelB = labs.reduced (3, 0);
+        auto knobs = r.removeFromTop (36);
+        sendA.setBounds (knobs.removeFromLeft (knobs.getWidth() / 2).withSizeKeepingCentre (36, 36));
+        sendB.setBounds (knobs.withSizeKeepingCentre (36, 36));
+        auto caps = r.removeFromTop (11);
+        sendCaptionA = caps.removeFromLeft (caps.getWidth() / 2);
+        sendCaptionB = caps;
+        r.removeFromTop (2);
+    }
+
+    // zona del fader (argentata): pan e M/S/fase in alto, poi fader e misuratore
+    faderZone = juce::Rectangle<int> (1, r.getY(), getWidth() - 2, nameplate.getY() - r.getY());
+    r.removeFromTop (3);
+    if (track)
+    {
+        if (level < 2)
+        {
+            pan.setBounds (r.removeFromTop (36).withSizeKeepingCentre (38, 36));
+            panLabel = r.removeFromTop (10);
+        }
+        auto row = r.removeFromTop (22).reduced (0, 1);
         const int bw = (row.getWidth() - 8) / 3;
         muteBtn.setBounds (row.removeFromLeft (bw));
         row.removeFromLeft (4);
@@ -607,70 +734,17 @@ void ChannelStrip::resized()
         row.removeFromLeft (4);
         invertBtn.setBounds (row);
         r.removeFromTop (2);
-        if (level < 2)
-        {
-            auto sends = r.removeFromTop (44);
-            auto left = sends.removeFromLeft (sends.getWidth() / 2);
-            sendA.setBounds (left.withSizeKeepingCentre (44, 44));
-            sendB.setBounds (sends.withSizeKeepingCentre (44, 44));
-            auto caps = r.removeFromTop (13);
-            sendCaptionA = caps.removeFromLeft (caps.getWidth() / 2);
-            sendCaptionB = caps;
-        }
-        if (level < 1)
-        {
-            {
-                auto row2 = r.removeFromTop (22).reduced (2, 1);
-                eqBtn.setBounds (row2.removeFromLeft (34));
-                row2.removeFromLeft (3);
-                routeBtn.setBounds (row2);
-            }
-            {
-                auto row2 = r.removeFromTop (22).reduced (2, 1);
-                trackLimMenuBtn.setBounds (row2.removeFromRight (24));
-                row2.removeFromRight (2);
-                trackLimBtn.setBounds (row2);
-            }
-        }
     }
     else if (aux)
     {
-        r.removeFromTop (6);
-        muteBtn.setBounds (r.removeFromTop (26).reduced (4, 2));
-    }
-    else
-    {
-        show (level < 2, { &ceil });
-        ceilLabel = {};
-        limBtn.setBounds (r.removeFromTop (26).reduced (4, 2));
-        {
-            auto mrow = r.removeFromTop (22).reduced (4, 1);
-            monoBtn.setBounds (mrow.removeFromLeft (mrow.getWidth() / 2 - 2));
-            dimBtn.setBounds (mrow.withTrimmedLeft (4));
-        }
-        if (level < 2)
-        {
-            ceil.setBounds (r.removeFromTop (48).withSizeKeepingCentre (46, 46));
-            ceilLabel = r.removeFromTop (14);
-        }
+        muteBtn.setBounds (r.removeFromTop (24).reduced (4, 1));
+        r.removeFromTop (2);
     }
 
-    for (auto& ins : inserts) ins.setVisible (level < 1);
-    if (level < 1)
-    {
-        r.removeFromTop (4);
-        for (auto& ins : inserts)
-        {
-            ins.setBounds (r.removeFromTop (17).reduced (1, 0));
-            r.removeFromTop (1);
-        }
-    }
-    r.removeFromTop (4);
-
-    dbLabel.setBounds (r.removeFromBottom (22).reduced (14, 2));
-    r.removeFromBottom (4);
+    dbLabel.setBounds (r.removeFromBottom (20).reduced (12, 1));
+    r.removeFromBottom (2);
     auto m = r.removeFromRight (18 + LevelMeter::scaleWidth);
-    meter.setBounds (m.withTrimmedBottom (8));
+    meter.setBounds (m.withTrimmedBottom (6));
     if (master)
     {
         r.removeFromRight (3);

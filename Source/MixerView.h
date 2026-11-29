@@ -16,6 +16,7 @@ public:
     void paint (juce::Graphics&) override;
     /** Mostra la scala numerica (dB) a destra delle barre: serve una larghezza di almeno 36 px. */
     void setShowScale (bool on) { showScale = on; repaint(); }
+    void setOnLight (bool on) { onLight = on; repaint(); }   // scala con scritte scure (sul pannello argentato)
     static constexpr int scaleWidth = 20, readoutHeight = 15;
     /** Azzera il picco massimo mostrato. */
     void resetPeak() { peakMaxDb = -80.0f; repaint(); }
@@ -25,7 +26,7 @@ private:
     static float toPos (float lin);
     float dispDb[2] { -80.0f, -80.0f }, holdDb[2] { -80.0f, -80.0f };
     int holdCount[2] { 0, 0 };
-    bool showScale = false;
+    bool showScale = false, onLight = false;
     float peakMaxDb = -80.0f;   // picco massimo dall'ultimo azzeramento
 };
 
@@ -89,7 +90,10 @@ private:
     juce::Label dbLabel;
     juce::TextButton eqBtn { TRANS ("EQ") }, trackLimBtn { "LIM" }, trackLimMenuBtn { juce::String (juce::CharPointer_UTF8 ("\xe2\x96\xbe")) }, routeBtn;   // uscita della traccia: master o bus di gruppo
     LevelMeter meter;
-    juce::Rectangle<int> panLabel, ceilLabel, grRect, sendCaptionA, sendCaptionB;
+    juce::Rectangle<int> panLabel, ceilLabel, grRect, sendCaptionA, sendCaptionB, sendLabelA, sendLabelB;
+    juce::Rectangle<int> faderZone, nameplate;                  // stile console: pannello argentato del fader e targhetta del nome
+    std::array<juce::Rectangle<int>, 3> secRect;                // intestazioni delle sezioni (ingresso/limiter, inserti, mandate)
+    std::array<juce::String, 3> secName;
     juce::Slider sendA { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox },
                  sendB { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
     std::array<InsertButton, 4> inserts;

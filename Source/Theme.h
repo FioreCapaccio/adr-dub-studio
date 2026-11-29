@@ -6,25 +6,26 @@
 namespace fc::theme
 {
 // superfici
-inline juce::Colour bg        { 0xff0e0f12 };
-inline juce::Colour panel     { 0xff16181c };
-inline juce::Colour panelHi   { 0xff22252b };
-inline juce::Colour panelTop  { 0xff1c1f24 };
-inline juce::Colour lane      { 0xff131519 };
-inline juce::Colour laneAlt   { 0xff171a1e };
-inline juce::Colour grid      { 0xff262930 };
-inline juce::Colour border    { 0xff2b2f37 };
+// stile "console": grigi antracite, zona fader argentata, accenti giallo-arancio
+inline juce::Colour bg        { 0xff2b2e32 };
+inline juce::Colour panel     { 0xff3a3d42 };
+inline juce::Colour panelHi   { 0xff4c5057 };
+inline juce::Colour panelTop  { 0xff44484e };
+inline juce::Colour lane      { 0xff303338 };
+inline juce::Colour laneAlt   { 0xff35383d };
+inline juce::Colour grid      { 0xff41454b };
+inline juce::Colour border    { 0xff1e2023 };
 // testo
-inline juce::Colour text      { 0xffe9ebef };
-inline juce::Colour dim       { 0xff848b97 };
+inline juce::Colour text      { 0xffe0e2e4 };
+inline juce::Colour dim       { 0xff9a9ea5 };
 // accenti: il rosso e' riservato a registrazione e testina, il blu agli stati attivi
 inline juce::Colour accent    { 0xffff5a47 };
-inline juce::Colour blue      { 0xff3d8bfd };
+inline juce::Colour blue      { 0xff4a90d9 };
 inline juce::Colour playhead  { 0xffff4136 };
 inline juce::Colour green     { 0xff4cd27a };
-inline juce::Colour yellow    { 0xffffc94d };
-inline juce::Colour muteCol   { 0xff3d8bfd };
-inline juce::Colour soloCol   { 0xffffc94d };
+inline juce::Colour yellow    { 0xfff2b53c };
+inline juce::Colour muteCol   { 0xff4a90d9 };
+inline juce::Colour soloCol   { 0xfff2b53c };
 
 // derivati dalla palette (ricalcolati da apply()): fondi incassati, controlli in rilievo, manopole, cursori, popup
 inline juce::Colour well        { 0xff08090b };   // sfondo incassato (misuratori, caselle di valore, aree scure)
@@ -32,8 +33,13 @@ inline juce::Colour raised      { 0xff23262c };   // corpo di piccoli controlli 
 inline juce::Colour raisedHi    { 0xff2b2f37 };
 inline juce::Colour knobHi      { 0xff3a3e46 };   // gradiente delle manopole e delle impugnature
 inline juce::Colour knobLo      { 0xff1a1c20 };
-inline juce::Colour capHi       { 0xff7a808c };   // cursore del fader
-inline juce::Colour capLo       { 0xff3b3f47 };
+inline juce::Colour capHi       { 0xffeceef0 };   // cursore del fader (metallo chiaro)
+inline juce::Colour capLo       { 0xff9ea2a7 };
+// zona fader della console: pannello argentato, targhetta del nome chiara, inchiostro scuro per scritte su fondo chiaro
+inline juce::Colour silverHi    { 0xffc4c7cb };
+inline juce::Colour silverLo    { 0xff8f9398 };
+inline juce::Colour plate       { 0xffe6e7e9 };
+inline juce::Colour ink         { 0xff1f2124 };
 inline juce::Colour scrollThumb { 0xff4a505b };
 inline juce::Colour popupBg     { 0xff1f2227 };
 inline juce::Colour tooltipBg   { 0xff2a2e35 };
@@ -157,10 +163,10 @@ private:
 struct Palette
 {
     juce::String name { "Scuro" };
-    juce::Colour bg { 0xff0e0f12 }, panel { 0xff16181c }, panelHi { 0xff22252b }, panelTop { 0xff1c1f24 },
-                 lane { 0xff131519 }, laneAlt { 0xff171a1e }, grid { 0xff262930 }, border { 0xff2b2f37 },
-                 text { 0xffe9ebef }, dim { 0xff848b97 }, accent { 0xffff5a47 }, blue { 0xff3d8bfd },
-                 playhead { 0xffff4136 }, green { 0xff4cd27a }, yellow { 0xffffc94d }, muteCol { 0xff3d8bfd }, soloCol { 0xffffc94d };
+    juce::Colour bg { 0xff2b2e32 }, panel { 0xff3a3d42 }, panelHi { 0xff4c5057 }, panelTop { 0xff44484e },
+                 lane { 0xff303338 }, laneAlt { 0xff35383d }, grid { 0xff41454b }, border { 0xff1e2023 },
+                 text { 0xffe0e2e4 }, dim { 0xff9a9ea5 }, accent { 0xffff5a47 }, blue { 0xff4a90d9 },
+                 playhead { 0xffff4136 }, green { 0xff4cd27a }, yellow { 0xfff2b53c }, muteCol { 0xff4a90d9 }, soloCol { 0xfff2b53c };
 
     static Palette dark() { return {}; }
     static Palette light()
@@ -335,7 +341,10 @@ public:
             return;
         }
 
-        const float cx = (float) x + (float) width * 0.5f;
+        const bool onLight = (bool) s.getProperties().getWithDefault ("onLight", false);   // fader sul pannello argentato della console
+        // nel mixer il binario sta a sinistra, cosi' i numeri della scala non finiscono sotto il misuratore
+        const float cx = (float) x + (onLight ? juce::jmin ((float) width * 0.5f, 19.0f) : (float) width * 0.5f);
+        const juce::Colour tickCol = onLight ? ink.withAlpha (0.75f) : dim, zeroCol = onLight ? ink : text;
         g.setColour (well);
         g.fillRoundedRectangle (cx - 3.0f, (float) y, 6.0f, (float) height, 3.0f);
         g.setColour (border);
@@ -351,7 +360,7 @@ public:
         // tacche minori (ogni dB nella zona utile, poi piu' rade)
         static const float minors[] = { 5, 4, 3, 2, 1, -1, -2, -3, -4, -6, -7, -8, -9, -12, -14, -16, -18, -25, -35, -45, -55, -70 };
         float lastY = -1000.0f;
-        g.setColour (dim.withAlpha (0.45f));
+        g.setColour (tickCol.withAlpha (0.45f));
         for (float db : minors)
         {
             const float ty = yOf (db);
@@ -369,10 +378,10 @@ public:
         g.setFont (font (9.0f, true));
         auto drawMajor = [&] (float ty, const juce::String& label, bool zero)
         {
-            g.setColour (zero ? text.withAlpha (0.95f) : dim.withAlpha (0.85f));
+            g.setColour (zero ? zeroCol.withAlpha (0.95f) : tickCol.withAlpha (0.85f));
             g.drawHorizontalLine ((int) ty, cx - 12.0f, cx - 5.5f);
             g.drawHorizontalLine ((int) ty, cx + 5.5f, cx + 12.0f);
-            g.setColour (zero ? text : dim);
+            g.setColour (zero ? zeroCol : tickCol);
             g.drawText (label, (int) cx + 13, (int) ty - 6, 24, 12, juce::Justification::centredLeft);
         };
         const float bottomY = yOf (-80.0f);
@@ -397,10 +406,10 @@ public:
         g.fillRoundedRectangle (cap, 4.0f);
         g.setColour (juce::Colours::black.withAlpha (0.7f));
         g.drawRoundedRectangle (cap, 4.0f, 1.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.18f));
+        g.setColour (juce::Colours::black.withAlpha (0.22f));
         for (int i = -1; i <= 1; i += 2)
             g.drawHorizontalLine ((int) (cap.getCentreY () + (float) i * 4.5f), cap.getX() + 4.0f, cap.getRight() - 4.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.95f));
+        g.setColour (ink);
         g.fillRect (cap.getX() + 3.0f, cap.getCentreY() - 1.0f, cap.getWidth() - 6.0f, 2.0f);
     }
 
@@ -415,6 +424,7 @@ public:
         const bool centered = (bool) s.getProperties().getWithDefault ("centered", false);
         const juce::String lblMin = s.getProperties().getWithDefault ("lblMin", "").toString();
         const juce::String lblMax = s.getProperties().getWithDefault ("lblMax", "").toString();
+        const juce::Colour tickCol = (bool) s.getProperties().getWithDefault ("onLight", false) ? ink.withAlpha (0.8f) : dim;
 
         const bool hasLabels = lblMin.isNotEmpty() || lblMax.isNotEmpty();
         auto knobArea = full.reduced (2.0f);
@@ -434,7 +444,7 @@ public:
             const bool lit = s.isEnabled() && a >= lo - 0.001f && a <= hi + 0.001f && (centered ? true : a <= angle + 0.001f);
             const float r1 = R - (major ? 5.0f : 3.0f), r2 = R;
             const float sa = std::sin (a), ca = -std::cos (a);   // 0 rad = in alto
-            g.setColour (lit ? blue : (major ? dim : dim.withAlpha (0.55f)));
+            g.setColour (lit ? blue : (major ? tickCol : tickCol.withAlpha (0.55f)));
             g.drawLine (centre.x + r1 * sa, centre.y + r1 * ca, centre.x + r2 * sa, centre.y + r2 * ca, major ? 1.6f : 1.0f);
         }
 
@@ -464,7 +474,7 @@ public:
         if (hasLabels)
         {
             g.setFont (font (9.0f, true));
-            g.setColour (dim);
+            g.setColour (tickCol);
             g.drawText (lblMin, juce::Rectangle<float> (full.getX(), full.getBottom() - 10.0f, full.getWidth() * 0.5f, 10.0f).toNearestInt(), juce::Justification::centredLeft);
             g.drawText (lblMax, juce::Rectangle<float> (full.getCentreX(), full.getBottom() - 10.0f, full.getWidth() * 0.5f, 10.0f).toNearestInt(), juce::Justification::centredRight);
         }
