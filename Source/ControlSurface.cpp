@@ -45,7 +45,7 @@ float faderToDb (float pos)
 
 juce::String savedDevice() { return settings().getValue ("surface.device", ""); }
 
-Surface::Surface (Project& p, Transport t) : project (p), tr (std::move (t)) {}
+Surface::Surface (Project& p, Transport t) : project (p), tr (std::move (t)) { setScrubFrames (settings().getIntValue ("surface.scrubFrames", 1)); }
 
 Surface::~Surface() { *alive = false; for (auto& i : inputs) i->stop(); }
 
@@ -98,7 +98,7 @@ void Surface::apply (const Event& e)
     switch (e.kind)
     {
         case Event::Fader:  if (t) { t->live->volumeDb = faderToDb (e.value); project.liveChanged(); } break;
-        case Event::Knob:   if (e.index == 0) { if (tr.scrub) tr.scrub ((int) e.value); }   // la prima manopola fa scorrere il video, non regola il pan
+        case Event::Knob:   if (e.index == 0) { if (tr.scrub) tr.scrub ((int) e.value * scrubFrames); }   // la prima manopola fa scorrere il video, non regola il pan
                             else if (t) { t->live->pan = juce::jlimit (-1.0f, 1.0f, t->live->pan.load() + 0.05f * e.value); project.liveChanged(); } break;
         case Event::Rec:    if (t && tr.arm) tr.arm (*t); break;
         case Event::Solo:   if (t) { t->live->solo = ! t->live->solo.load(); project.liveChanged(); } break;
@@ -127,14 +127,27 @@ Panel::Panel (Surface& s) : surface (s)
     const auto saved = savedDevice();
     devices.setSelectedId (saved.isEmpty() ? 1 : saved == "*" ? 2 : 1, juce::dontSendNotification);
     for (int i = 0; i < infos.size(); ++i) if (infos[i].identifier == saved) devices.setSelectedId (i + 3, juce::dontSendNotification);
+    scrubLbl.setText (TRANS ("MANOPOLA 1: FOTOGRAMMI PER SCATTO (scorrimento del video)"), juce::dontSendNotification);
+    scrubLbl.setFont (font (12.0f, true));
+    scrubLbl.setColour (juce::Label::textColourId, dim);
+    scrubStep.setSliderStyle (juce::Slider::LinearHorizontal);
+    scrubStep.setTextBoxStyle (juce::Slider::TextBoxRight, false, 50, 24);
+    scrubStep.setRange (1.0, 60.0, 1.0);
+    scrubStep.setValue (surface.getScrubFrames(), juce::dontSendNotification);
+    scrubStep.onValueChange = [this]
+    {
+        surface.setScrubFrames ((int) scrubStep.getValue());
+        settings().setValue ("surface.scrubFrames", surface.getScrubFrames());
+        settings().saveIfNeeded();
+    };
     status.setFont (font (14.0f, true));
     hint.setFont (font (12.0f));
     hint.setColour (juce::Label::textColourId, dim);
     hint.setJustificationType (juce::Justification::topLeft);
-    hint.setText (TRANS ("Fader 1-8: volume delle 8 tracce visibili. Manopola 1: scorre il video avanti e indietro (un fotogramma per scatto). Manopole 2-8: pan. Tasti Rec, Solo, Mute, Select per traccia; Stop, Play, Record per il trasporto; « e » per la battuta ADR (o il marker, se non ci sono battute) precedente/successiva; "
+    hint.setText (TRANS ("Fader 1-8: volume delle 8 tracce visibili. Manopola 1: scorre il video avanti e indietro (fotogrammi per scatto: vedi sopra). Manopole 2-8: pan. Tasti Rec, Solo, Mute, Select per traccia; Stop, Play, Record per il trasporto; « e » per la battuta ADR (o il marker, se non ci sono battute) precedente/successiva; "
                          "Banco -/+ per passare alle 8 tracce successive. I fader non sono motorizzati: se la posizione non corrisponde al volume, il volume salta al primo movimento. "
                          "Se il mixer ha piu' porte MIDI e non risponde, scegli \"Tutti gli ingressi MIDI\"."), juce::dontSendNotification);
-    for (auto* c : std::initializer_list<juce::Component*> { &deviceLbl, &devices, &status, &hint }) addAndMakeVisible (*c);
+    for (auto* c : std::initializer_list<juce::Component*> { &deviceLbl, &devices, &scrubLbl, &scrubStep, &status, &hint }) addAndMakeVisible (*c);
     loading = false;
     devices.onChange = [this] { apply(); };
     apply();
@@ -163,6 +176,9 @@ void Panel::resized()
     auto r = getLocalBounds().reduced (18);
     deviceLbl.setBounds (r.removeFromTop (22));
     devices.setBounds (r.removeFromTop (28));
+    r.removeFromTop (10);
+    scrubLbl.setBounds (r.removeFromTop (22));
+    scrubStep.setBounds (r.removeFromTop (28));
     r.removeFromTop (10);
     status.setBounds (r.removeFromTop (28));
     r.removeFromTop (8);

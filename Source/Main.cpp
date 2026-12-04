@@ -4067,6 +4067,8 @@ private:
         sf::Surface s2 (p, { {}, {}, {}, {}, {}, {}, [&] (int f) { scrubbed += f; } });
         sf::Event k0; k0.kind = K::Knob; k0.index = 0; k0.value = 3.0f; s2.apply (k0);
         expect (scrubbed == 3 && p.getSession().tracks[0].live->pan.load() == 0.0f, "Controller: la manopola 1 scorre il video e non cambia il pan");
+        s2.setScrubFrames (5); s2.apply (k0);
+        expect (scrubbed == 18, "Controller: la manopola 1 fa tanti fotogrammi per scatto quanti impostati");
         ev (K::Mute, 0); ev (K::Solo, 0); ev (K::Rec, 2); ev (K::Play, 0); ev (K::Select, 3);
         auto& t = p.getSession().tracks;
         expect (std::abs (t[1].live->volumeDb.load() - 12.0f) < 0.2f && std::abs (t[1].live->pan.load() + 0.2f) < 1.0e-4f, "Controller: fader 2 e manopola 2 agiscono sulla traccia 2");
@@ -5482,7 +5484,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.65.2"; }
+    const juce::String getApplicationVersion() override { return "2.65.3"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

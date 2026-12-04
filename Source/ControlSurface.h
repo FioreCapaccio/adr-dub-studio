@@ -36,6 +36,9 @@ public:
     juce::String lastEvent() const;
     int getBank() const noexcept { return bank; }
     bool isOpen() const noexcept { return ! inputs.empty(); }
+    /** Fotogrammi per scatto della manopola 1 (scorrimento del video). */
+    int getScrubFrames() const noexcept { return scrubFrames; }
+    void setScrubFrames (int n) noexcept { scrubFrames = juce::jlimit (1, 60, n); }
 
 private:
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
@@ -46,6 +49,7 @@ private:
     std::vector<std::unique_ptr<juce::MidiInput>> inputs;
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     int bank = 0;   // indice della prima traccia dei fader
+    int scrubFrames = 1;
     mutable juce::CriticalSection lock;
     juce::String last, lastRaw;
     juce::MidiInput* lastSrc = nullptr;
@@ -64,7 +68,8 @@ private:
     void apply();
     void timerCallback() override;
     Surface& surface;
-    juce::Label deviceLbl, status, hint;
+    juce::Label deviceLbl, scrubLbl, status, hint;
+    juce::Slider scrubStep;
     juce::ComboBox devices;
     juce::Array<juce::MidiDeviceInfo> infos;
     bool loading = true;
