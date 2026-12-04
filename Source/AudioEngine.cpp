@@ -790,7 +790,7 @@ void AudioEngine::processChunkMain (int n, const float* const* in, int numIn, in
 {
     int64_t pos = position.load();
     const auto seek = pendingSeek.exchange (-1);
-    if (seek >= 0) { pos = seek; position.store (pos); }
+    if (seek >= 0) { pos = seek; position.store (pos); restoreAt = -1; }
 
     if (current == nullptr) { master.clear (0, n); return; }
 
@@ -805,6 +805,7 @@ void AudioEngine::processChunkMain (int n, const float* const* in, int numIn, in
     const bool wantPlay = playing.load();
     if (! wantPlay && playGain <= 0.0f)
     {
+        if (const auto h = restoreAt.exchange (-1); h >= 0) { pos = h; position.store (h); }   // fine di uno scatto: la testina torna dov'era stata messa
         master.clear (0, n);
         if (mixer.monIn != nullptr && anyInputMonitor())   // l'ascolto dell'ingresso vale anche a trasporto fermo
         {
@@ -947,7 +948,7 @@ void AudioEngine::processChunkMain (int n, const float* const* in, int numIn, in
         }
     }
 
-    if (scrubLeft.load() > 0 && (scrubLeft -= n) <= 0) { scrubLeft = 0; playing = false; }   // fine del frammento di scrub
+    if (scrubLeft.load() > 0 && (scrubLeft -= n) <= 0) endSnippet();   // fine del frammento di scrub
 
     // arresto automatico a fine contenuto
     if (wantPlay && ! looping && ! recording.load() && pos > current->playEnd() + (int64_t) sampleRate.load())

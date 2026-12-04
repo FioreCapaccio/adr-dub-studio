@@ -4069,6 +4069,19 @@ private:
         expect (scrubbed == 3 && p.getSession().tracks[0].live->pan.load() == 0.0f, "Controller: la manopola 1 scorre il video e non cambia il pan");
         s2.setScrubFrames (5); s2.apply (k0);
         expect (scrubbed == 18, "Controller: la manopola 1 fa tanti fotogrammi per scatto quanti impostati");
+        {
+            // scatto di manopola: si sente il frammento ma il trasporto resta "fermo" e la testina torna dov'e' stata messa
+            fc::AudioEngine eg;
+            eg.publish (std::make_shared<const fc::Session> (p.getSession()));
+            eg.scrubSnippet (24000);
+            expect (! eg.isPlaying() && eg.getPosition() == 24000, "Scatto: subito dopo il comando il Play non e' acceso e la posizione e' quella chiesta");
+            std::vector<float> l ((size_t) 480), r ((size_t) 480);
+            float* outs[2] = { l.data(), r.data() };
+            for (int b = 0; b < 4; ++b) eg.audioDeviceIOCallbackWithContext (nullptr, 0, outs, 2, 480, juce::AudioIODeviceCallbackContext());
+            expect (! eg.isPlaying() && eg.getPosition() == 24000, "Scatto: durante il frammento la testina non si sposta e il Play resta spento");
+            for (int b = 0; b < 8; ++b) eg.audioDeviceIOCallbackWithContext (nullptr, 0, outs, 2, 480, juce::AudioIODeviceCallbackContext());
+            expect (! eg.isPlaying() && eg.getPosition() == 24000, "Scatto: a fine frammento la testina e' ancora al punto chiesto (niente avanzamento di 90 ms)");
+        }
         ev (K::Mute, 0); ev (K::Solo, 0); ev (K::Rec, 2); ev (K::Play, 0); ev (K::Select, 3);
         auto& t = p.getSession().tracks;
         expect (std::abs (t[1].live->volumeDb.load() - 12.0f) < 0.2f && std::abs (t[1].live->pan.load() + 0.2f) < 1.0e-4f, "Controller: fader 2 e manopola 2 agiscono sulla traccia 2");
@@ -5484,7 +5497,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.65.3"; }
+    const juce::String getApplicationVersion() override { return "2.65.4"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

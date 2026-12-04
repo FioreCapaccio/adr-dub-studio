@@ -3282,7 +3282,7 @@ void MainComponent::ensureSurface()
         [this] { commandManager.invokeDirectly (project->getSession().cues.empty() ? cmdPrevMarker : cmdAdrPrevCue, false); refreshTransportFields (true); },
         [this] { commandManager.invokeDirectly (project->getSession().cues.empty() ? cmdNextMarker : cmdAdrNextCue, false); refreshTransportFields (true); },
         [this] (Track& t) { t.live->armed = ! t.live->armed.load(); if (t.live->armed.load()) engine.ensureInput(); project->liveChanged(); },
-        [this] (int frames) { const auto step = (int64_t) (project->getSampleRate() / project->frameRate()) * frames; if (engine.isPlaying()) engine.setPosition (engine.getPosition() + step); else engine.scrub (engine.getPosition() + step); refreshTransportFields (true); } });
+        [this] (int frames) { const auto step = (int64_t) (project->getSampleRate() / project->frameRate()) * frames; if (engine.isPlaying()) engine.setPosition (engine.getPosition() + step); else engine.scrubSnippet (engine.getPosition() + step); refreshTransportFields (true); } });
 }
 
 void MainComponent::toggleSurfaceWindow()

@@ -123,17 +123,20 @@ public:
     void publish (std::shared_ptr<const Session> s);
 
     // trasporto (qualunque thread)
-    void play() { scrubLeft = 0; playing = true; }
+    void play() { scrubLeft = 0; scrubHome = -1; restoreAt = -1; playing = true; }
     /** Scrub: ascolta un breve frammento alla posizione indicata (ad ogni spostamento ne parte uno nuovo, come un nastro mosso a mano). */
-    void scrub (int64_t p) { pendingSeek = juce::jmax<int64_t> (0, p); scrubLeft = (int) (0.09 * sampleRate.load()); playing = true; }
+    void scrub (int64_t p) { scrubHome = -1; restoreAt = -1; pendingSeek = juce::jmax<int64_t> (0, p); scrubLeft = (int) (0.09 * sampleRate.load()); playing = true; }
+    /** Come scrub(), ma per i comandi a scatti (manopola del controller): da fuori il trasporto risulta fermo (il Play non si accende) e a fine
+        frammento la testina torna esattamente in p, invece di restare 90 ms piu' avanti. */
+    void scrubSnippet (int64_t p) { p = juce::jmax<int64_t> (0, p); restoreAt = -1; scrubHome = p; pendingSeek = p; scrubLeft = (int) (0.09 * sampleRate.load()); playing = true; }
     void endScrub() noexcept {}   // l'ultimo frammento finisce da solo
-    void stop() { playing = false; }
-    bool isPlaying() const noexcept { return playing.load(); }
+    void stop() { if (inSnippet()) endSnippet(); playing = false; }
+    bool isPlaying() const noexcept { return playing.load() && ! inSnippet(); }
     void setPosition (int64_t p) { pendingSeek = juce::jmax<int64_t> (0, p); }
     int64_t getPosition() const noexcept
     {
         const auto s = pendingSeek.load();
-        return s >= 0 ? s : position.load();
+        return s >= 0 ? s : inSnippet() ? scrubHome.load() : restoreAt.load() >= 0 ? restoreAt.load() : position.load();
     }
     void setLoop (bool on, int64_t start, int64_t end)
     {
@@ -296,6 +299,11 @@ private:
     float playGain = 0.0f;
 
     std::atomic<bool> playing { false };
+    /** Fine del frammento: il trasporto si ferma e la testina tornera' in scrubHome quando la dissolvenza in uscita e' finita. */
+    void endSnippet() noexcept { scrubLeft = 0; playing = false; if (const auto h = scrubHome.exchange (-1); h >= 0) restoreAt = h; }
+    bool inSnippet() const noexcept { return scrubLeft.load() > 0 && scrubHome.load() >= 0; }
+    std::atomic<int64_t> restoreAt { -1 };   // posizione da rimettere quando il motore e' fermo del tutto
+    std::atomic<int64_t> scrubHome { -1 };   // posizione a cui torna la testina a fine di scrubSnippet()
     std::atomic<int> scrubLeft { 0 };   // campioni che restano del frammento di scrub: a zero il trasporto si ferma
     std::atomic<int64_t> position { 0 }, pendingSeek { -1 };
     std::atomic<bool> loopOn { false };
