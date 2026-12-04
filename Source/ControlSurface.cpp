@@ -98,7 +98,8 @@ void Surface::apply (const Event& e)
     switch (e.kind)
     {
         case Event::Fader:  if (t) { t->live->volumeDb = faderToDb (e.value); project.liveChanged(); } break;
-        case Event::Knob:   if (t) { t->live->pan = juce::jlimit (-1.0f, 1.0f, t->live->pan.load() + 0.05f * e.value); project.liveChanged(); } break;
+        case Event::Knob:   if (e.index == 0) { if (tr.scrub) tr.scrub ((int) e.value); }   // la prima manopola fa scorrere il video, non regola il pan
+                            else if (t) { t->live->pan = juce::jlimit (-1.0f, 1.0f, t->live->pan.load() + 0.05f * e.value); project.liveChanged(); } break;
         case Event::Rec:    if (t && tr.arm) tr.arm (*t); break;
         case Event::Solo:   if (t) { t->live->solo = ! t->live->solo.load(); project.liveChanged(); } break;
         case Event::Mute:   if (t) { t->live->mute = ! t->live->mute.load(); project.liveChanged(); } break;
@@ -130,7 +131,7 @@ Panel::Panel (Surface& s) : surface (s)
     hint.setFont (font (12.0f));
     hint.setColour (juce::Label::textColourId, dim);
     hint.setJustificationType (juce::Justification::topLeft);
-    hint.setText (TRANS ("Fader 1-8: volume delle 8 tracce visibili. Manopole: pan. Tasti Rec, Solo, Mute, Select per traccia; Stop, Play, Record per il trasporto; « e » per la battuta ADR (o il marker, se non ci sono battute) precedente/successiva; "
+    hint.setText (TRANS ("Fader 1-8: volume delle 8 tracce visibili. Manopola 1: scorre il video avanti e indietro (un fotogramma per scatto). Manopole 2-8: pan. Tasti Rec, Solo, Mute, Select per traccia; Stop, Play, Record per il trasporto; « e » per la battuta ADR (o il marker, se non ci sono battute) precedente/successiva; "
                          "Banco -/+ per passare alle 8 tracce successive. I fader non sono motorizzati: se la posizione non corrisponde al volume, il volume salta al primo movimento. "
                          "Se il mixer ha piu' porte MIDI e non risponde, scegli \"Tutti gli ingressi MIDI\"."), juce::dontSendNotification);
     for (auto* c : std::initializer_list<juce::Component*> { &deviceLbl, &devices, &status, &hint }) addAndMakeVisible (*c);

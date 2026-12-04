@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(ArotronStudio VERSION 2.65.1 LANGUAGES C CXX)
+project(ArotronStudio VERSION 2.65.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,8 +43,8 @@ endif()
 juce_add_gui_app(ArotronStudio
     ${_adr_wv2}
     PRODUCT_NAME "ADR Dub Studio"
-    VERSION 2.65.1
-    BUNDLE_VERSION 2.65.1
+    VERSION 2.65.2
+    BUNDLE_VERSION 2.65.2
     COMPANY_NAME "Arotron"
     BUNDLE_ID "com.arotron.studio"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
@@ -163,7 +163,7 @@ target_compile_definitions(ArotronStudio PRIVATE
     ADR_ARA=$<BOOL:${ADR_ARA_SDK}>
     JUCE_MODAL_LOOPS_PERMITTED=0
     JUCE_APPLICATION_NAME_STRING="ADR Dub Studio"
-    JUCE_APPLICATION_VERSION_STRING="2.65.1")
+    JUCE_APPLICATION_VERSION_STRING="2.65.2")
 
 if(ADR_FFMPEG_VIDEO)
     target_compile_definitions(ArotronStudio PRIVATE ADR_FFMPEG_VIDEO=1)

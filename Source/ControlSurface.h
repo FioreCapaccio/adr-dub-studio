@@ -26,6 +26,7 @@ public:
     {
         std::function<void()> play, stop, record, rewind, forward;
         std::function<void (Track&)> arm;
+        std::function<void (int frames)> scrub;   // manopola 1: sposta la testina di N fotogrammi (+ avanti)
     };
     Surface (Project&, Transport);
     ~Surface() override;
