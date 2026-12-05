@@ -500,13 +500,20 @@ void TimelineView::drawHeader (juce::Graphics& g, int ti)
 
     g.setGradientFill (juce::ColourGradient (sel ? panelHi : panelTop, 0.0f, (float) y, sel ? panelTop : panel, (float) headerW, (float) y, false));
     g.fillRect (r);
+    if (sel)
+    {
+        g.setColour (blue.withAlpha (0.32f));   // traccia selezionata: fondo azzurro e cornice, ben distinguibile dalle altre
+        g.fillRect (r);
+        g.setColour (blue.brighter (0.3f));
+        g.drawRect (r.withTrimmedBottom (1), 2);
+    }
     g.setColour (border);
     g.drawHorizontalLine (y + h - 1, 0.0f, (float) headerW);
     g.drawVerticalLine (headerW - 1, (float) y, (float) (y + h));
 
     // barra colore
     g.setColour (t.colour.withAlpha (sel ? 1.0f : 0.75f));
-    g.fillRect (0, y, sel ? 6 : 4, h - 1);
+    g.fillRect (0, y, sel ? 8 : 4, h - 1);
 
     // maniglia di spostamento (sei puntini)
     g.setColour (dim.withAlpha (sel ? 0.9f : 0.55f));
@@ -1090,8 +1097,11 @@ void TimelineView::paintBody (juce::Graphics& g)
             }
             if (project.isTrackSelected (s.tracks[(size_t) i].id))
             {
-                g.setColour (juce::Colours::white.withAlpha (0.022f));
+                g.setColour (blue.withAlpha (0.11f));
                 g.fillRect (lanes.getX(), y, lanes.getWidth(), h);
+                g.setColour (blue.brighter (0.3f).withAlpha (0.75f));   // filo azzurro sopra e sotto la corsia selezionata
+                g.fillRect (lanes.getX(), y, lanes.getWidth(), 1);
+                g.fillRect (lanes.getX(), y + h - 1, lanes.getWidth(), 1);
             }
             if (s.tracks[(size_t) i].showLanes)
                 for (int k = 1; k < lanesOf (i).count; ++k)
@@ -3255,6 +3265,9 @@ void TimelineView::showTrackMenu (int trackId)
             for (int id : project.isTrackSelected (trackId) ? project.selectedTracks() : std::vector<int> { trackId })
                 if (const auto* tr = project.findTrack (id)) allCompact = allCompact && tr->live->height.load() <= minTrackH;
             m.addItem (7, allCompact ? TRANS ("Altezza normale della traccia") : TRANS ("Compatta la traccia in altezza"));
+            bool every = ! project.getSession().tracks.empty();
+            for (auto& tr : project.getSession().tracks) every = every && tr.live->height.load() <= minTrackH;
+            m.addItem (8, every ? TRANS ("Altezza normale di tutte le tracce") : TRANS ("Compatta tutte le tracce in altezza"));
         }
         m.addItem (380, TRANS ("Ritardo della traccia (Track Delay)..."));
         {
@@ -3318,6 +3331,12 @@ void TimelineView::showTrackMenu (int trackId)
         else if (r == 6) p.clearAutomation (trackId);
         else if (r == 13) p.setTracksLocked (targets, ! p.trackLocked (trackId));
         else if (r == 14) p.setTracksHidden (targets, true);
+        else if (r == 8)
+        {
+            bool every = true;
+            for (auto& tr : p.getSession().tracks) every = every && tr.live->height.load() <= safe->minTrackH;
+            safe->setAllTrackHeights (every ? 96 : safe->minTrackH);
+        }
         else if (r == 7)
         {
             bool allCompact = true;

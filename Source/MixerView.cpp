@@ -620,7 +620,7 @@ void ChannelStrip::paint (juce::Graphics& g)
 {
     // corpo: colonna grigia squadrata, separata dalle vicine da un bordo scuro
     const auto b = getLocalBounds().toFloat().reduced (1.0f, 0.0f);
-    g.setColour (selected ? panelTop : panel);
+    g.setColour (selected ? panelTop.interpolatedWith (blue, 0.3f) : panel);
     g.fillRect (b);
 
     // striscia del colore della traccia in alto, con icona e tipo
@@ -698,8 +698,8 @@ void ChannelStrip::paint (juce::Graphics& g)
     g.drawVerticalLine ((int) b.getX() + 1, b.getY() + 3.0f, b.getBottom());
     if (selected)
     {
-        g.setColour (blue.withAlpha (0.9f));
-        g.drawRect (b, 1.5f);
+        g.setColour (blue.brighter (0.3f));
+        g.drawRect (b, 3.0f);
     }
 
     if (master)
@@ -1232,7 +1232,7 @@ void MixerView::changeListenerCallback (juce::ChangeBroadcaster*)
     masterStrip->syncFromLive();
     for (size_t i = 0; i < strips.size() && i < tracks.size(); ++i)
     {
-        strips[i]->setInfo (tracks[i].name, tracks[i].colour, tracks[i].id == project.selectedTrackId);
+        strips[i]->setInfo (tracks[i].name, tracks[i].colour, project.isTrackSelected (tracks[i].id));
         strips[i]->setBadge (tracks[i].image, tracks[i].icon);
         strips[i]->syncFromLive();
     }

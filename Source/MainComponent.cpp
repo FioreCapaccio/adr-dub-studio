@@ -590,8 +590,8 @@ void MainComponent::layoutAll()
     mixerResizer.setVisible (mixerVisible);
     if (mixerVisible)
     {
-        // finche' l'utente non lo ridimensiona, il mixer occupa circa il 45% della finestra: cosi' i fader hanno spazio per la scala
-        if (! mixerUserSized) mixerHeight = juce::jlimit (370, 500, (int) (getHeight() * 0.47));
+        // finche' l'utente non lo ridimensiona, il mixer e' alto al massimo (700): alla timeline restano almeno 300 px sopra il mixer (barra strumenti e righello compresi)
+        if (! mixerUserSized) mixerHeight = juce::jmin (700, juce::jmax (480, r.getHeight() - 7 - 300));   // mai sotto 480: i canali restano completi
         mixer->setBounds (r.removeFromBottom (mixerHeight));
         mixerResizer.setBounds (r.removeFromBottom (7));
     }
@@ -1239,6 +1239,7 @@ void MainComponent::checkRecovery()
             safe->project->setFile (original.isNotEmpty() ? juce::File (original) : juce::File());
             safe->project->markDirty();
             safe->timeline->zoomToFit();
+            safe->mixerUserSized = false; safe->layoutAll();   // con un progetto caricato il mixer torna alla massima altezza
             if (safe->project->hasOfflineMedia())
             {
                 auto opts = juce::MessageBoxOptions::makeOptionsYesNo (juce::MessageBoxIconType::WarningIcon, TRANS ("Media mancanti"),
@@ -1279,6 +1280,7 @@ void MainComponent::openFile (const juce::File& f)
             if (safe == nullptr) return;
             safe->addRecent (f);
             safe->timeline->zoomToFit();
+            safe->mixerUserSized = false; safe->layoutAll();
             if (errs.isNotEmpty()) safe->showError (errs);
         });
     });
@@ -1500,6 +1502,7 @@ void MainComponent::importFromCommandLine (const juce::StringArray& paths)
                         if (safe == nullptr) return;
                         safe->addRecent (f);
                         safe->timeline->zoomToFit();
+                        safe->mixerUserSized = false; safe->layoutAll();
                         if (errs.isNotEmpty()) safe->showError (errs);
                     });
                 });
@@ -1903,7 +1906,7 @@ void MainComponent::openDialog()
             safe->project->loadSession (f, [safe, f] (juce::String errs)
             {
                 if (safe != nullptr) safe->addRecent (f);
-                if (safe != nullptr) safe->timeline->zoomToFit();
+                if (safe != nullptr) { safe->timeline->zoomToFit(); safe->mixerUserSized = false; safe->layoutAll(); }
                 if (safe != nullptr && errs.isNotEmpty()) safe->showError (errs);
             });
         });
