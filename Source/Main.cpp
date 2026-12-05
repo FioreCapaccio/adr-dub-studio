@@ -4118,11 +4118,36 @@ private:
         expect (t[0].live->mute.load() && t[0].live->solo.load() && armed == 1 && t[2].live->armed.load() && played == 1 && p.selectedTrackId == t[3].id, "Controller: mute, solo, rec, play, select");
         ev (K::Mute, 0);
         expect (! t[0].live->mute.load(), "Controller: il secondo tocco su mute lo toglie");
+        {
+            sf::SecondBank sb;
+            double t0 = 1000.0;
+            const auto press = sb.feed (0x2B, 0x7F, t0);   // Rec 8 (stesso numero del fader 4)
+            const auto rel = sb.feed (0x2B, 0, t0 + 200.0);
+            expect (press.kind == K::Rec && press.index == 15 && rel.kind == K::None, "Controller: secondo banco, Rec 8 e il suo rilascio");
+            t0 += 3000.0;
+            sf::Event last;
+            int moves = 0;
+            for (int v : { 0x10, 0x30, 0x55, 0x7A, 0x7F }) { last = sb.feed (0x2B, v, t0); t0 += 8.0; moves += last.kind == K::Fader; }
+            expect (moves == 5 && last.kind == K::Fader && last.index == 11 && last.value == 1.0f, "Controller: secondo banco, un fader che arriva a fondo corsa non e' un tasto");
+            expect (sb.feed (0x2B, 0, t0 + 8.0).kind == K::Fader, "Controller: secondo banco, il fader a zero e' un fader, non il rilascio di un tasto");
+            const auto sel = sb.feed (0x2F, 0x7F, t0 + 3000.0), play = sb.feed (0x34, 0x7F, t0 + 6000.0), solo3 = sb.feed (0x1E, 0x7F, t0 + 9000.0);
+            expect (sel.kind == K::Select && sel.index == 11 && play.kind == K::Play && solo3.kind == K::Solo && solo3.index == 10, "Controller: secondo banco, Select 4, Play e Solo 3");
+            sb.feed (0x1E, 0, t0 + 9200.0);
+            const auto k0 = sb.feed (0x20, 5, t0 + 20000.0), k1 = sb.feed (0x20, 7, t0 + 20010.0), k2 = sb.feed (0x20, 6, t0 + 20020.0);
+            expect (k0.kind == K::None && k1.kind == K::Knob && k1.index == 10 && k1.value == 2.0f && k2.value == -1.0f, "Controller: secondo banco, la manopola 3 (valore assoluto) diventa scatti");
+            ev (K::Fader, 9, 1.0f);
+            expect (std::abs (t[9].live->volumeDb.load() - 12.0f) < 0.2f, "Controller: il fader 10 comanda la traccia 10");
+            ev (K::Fader, 9, 0.0f);
+        }
         ev (K::BankUp, 0); ev (K::Fader, 0, 1.0f);
         expect (std::abs (t[8].live->volumeDb.load() - 12.0f) < 0.2f && std::abs (t[0].live->volumeDb.load()) < 0.01f, "Controller: il banco successivo comanda le tracce 9-16");
         ev (K::BankUp, 0); ev (K::BankUp, 0);
         ev (K::Fader, 0, 0.0f);
         expect (t[8].live->volumeDb.load() == -80.0f, "Controller: il banco non va oltre l'ultima traccia");
+        expect (fc::surface::decode (juce::MidiMessage::controllerEvent (1, 0x3E, 0x7F)).kind == K::BankUp
+                && fc::surface::decode (juce::MidiMessage::controllerEvent (1, 0x3D, 0x7F)).kind == K::BankDown
+                && fc::surface::decode (juce::MidiMessage::controllerEvent (1, 0x3E, 0)).kind == K::None,
+                "Controller: Shift + frecce del mixer (CC 0x3D/0x3E) cambiano banco, il rilascio non fa niente");
     }
 
     void stepMtc()
@@ -5527,7 +5552,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.67.1"; }
+    const juce::String getApplicationVersion() override { return "2.67.2"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

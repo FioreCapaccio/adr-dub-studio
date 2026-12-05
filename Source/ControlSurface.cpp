@@ -17,6 +17,11 @@ Event decode (const juce::MidiMessage& m)
         const int v = m.getControllerValue();
         e.kind = Event::Knob; e.index = m.getControllerNumber() - 0x10; e.value = (float) (v < 0x40 ? v : -(v - 0x40));
     }
+    else if (m.isController() && (m.getControllerNumber() == 0x3D || m.getControllerNumber() == 0x3E))
+    {
+        // frecce sinistra/destra senza Shift del SINCO SMC-Mixer: CC 0x3D e 0x3E, 0x7F alla pressione e 0 al rilascio. Spostano di 8 tracce la finestra dei fader
+        if (m.getControllerValue() >= 0x40) e.kind = m.getControllerNumber() == 0x3E ? Event::BankUp : Event::BankDown;
+    }
     else if (m.isNoteOn())   // note off e note on con velocita' 0 (tasto rilasciato) sono ignorati
     {
         const int n = m.getNoteNumber();
@@ -32,6 +37,39 @@ Event decode (const juce::MidiMessage& m)
             case 0x5F: e.kind = Event::Record; break;
             default: break;
         }
+    }
+    return e;
+}
+
+Event SecondBank::feed (int cc, int v, double now)
+{
+    Event e;
+    if (! handles (cc)) return e;
+    const double gap = now - lastMs[cc];
+    const int prev = lastVal[cc];
+    lastMs[cc] = now; lastVal[cc] = v;
+    if (down[cc]) { down[cc] = false; if (v == 0 && gap < 1500.0) return e; }   // rilascio del tasto
+
+    const bool isFader = cc >= 0x28 && cc <= 0x2F, isKnob = cc >= 0x1E && cc <= 0x25;
+    // tasto premuto: 0x7F isolato (dopo una pausa) e non vicino all'ultimo valore di un fader o di una manopola sullo stesso numero
+    if (v == 0x7F && gap > 150.0 && ! ((isFader || isKnob) && std::abs (v - prev) <= 8 && prev != v))
+    {
+        down[cc] = true;
+        if (cc == 0x34) e.kind = Event::Play;
+        else if (cc == 0x35) e.kind = Event::Stop;
+        else
+        {
+            static const Event::Kind kinds[] = { Event::Mute, Event::Solo, Event::Rec, Event::Select };
+            e.kind = kinds[(cc - 0x14) / 8]; e.index = 8 + (cc - 0x14) % 8;
+        }
+        return e;
+    }
+    if (isFader) { e.kind = Event::Fader; e.index = 8 + cc - 0x28; e.value = (float) v / 127.0f; }
+    else if (isKnob)
+    {
+        int& kp = knobPrev[cc - 0x1E];
+        if (kp >= 0 && v != kp) { e.kind = Event::Knob; e.index = 8 + cc - 0x1E; e.value = (float) (v - kp); }   // la manopola manda un valore assoluto: si usano gli scatti
+        kp = v;
     }
     return e;
 }
@@ -72,8 +110,9 @@ juce::String Surface::open (const juce::String& id)
 
 void Surface::handleIncomingMidiMessage (juce::MidiInput* src, const juce::MidiMessage& m)
 {
-    const auto e = decode (m);
-    if (e.kind == Event::None) return;
+    auto e = decode (m);
+    const bool second2 = e.kind == Event::None && m.isController() && SecondBank::handles (m.getControllerNumber());
+    if (e.kind == Event::None && ! second2) return;
     {
         // il mixer ripete gli stessi messaggi su due porte (Master e Private): con "tutti gli ingressi" un tasto verrebbe contato due volte e si annullerebbe
         const juce::ScopedLock sl (lock);
@@ -81,7 +120,9 @@ void Surface::handleIncomingMidiMessage (juce::MidiInput* src, const juce::MidiM
         const juce::String raw = juce::String::toHexString (m.getRawData(), m.getRawDataSize());
         if (src != lastSrc && raw == lastRaw && now - lastMs < 30.0) return;
         lastSrc = src; lastRaw = raw; lastMs = now;
+        if (second2) e = second.feed (m.getControllerNumber(), m.getControllerValue(), now);
     }
+    if (e.kind == Event::None) return;
     juce::MessageManager::callAsync ([this, e, a = alive] { if (*a) apply (e); });
 }
 

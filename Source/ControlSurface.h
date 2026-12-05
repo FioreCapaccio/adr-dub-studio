@@ -10,13 +10,29 @@ namespace fc::surface
 struct Event
 {
     enum Kind { None, Fader, Knob, Rec, Solo, Mute, Select, Rewind, Forward, Stop, Play, Record, BankDown, BankUp } kind = None;
-    int index = 0;       // fader/manopola/tasto di traccia: 0..7
+    int index = 0;       // fader/manopola/tasto di traccia: 0..7 (fader del secondo banco del mixer: 8..15)
     float value = 0.0f;  // Fader: posizione 0..1; Knob: scatti (+ destra, - sinistra)
 };
 
 Event decode (const juce::MidiMessage&);
 /** Posizione del fader (0..1) -> dB, con la stessa curva dei fader del mixer della app (-80..+6, meta' a -18 dB). */
 float faderToDb (float pos01);
+
+/** Secondo banco del SINCO SMC-Mixer (Shift + frecce sul mixer): il mixer manda tutto come CC (non lo si riconosce dal solo messaggio):
+    mute 0x14-0x1B, solo 0x1C-0x23, rec 0x24-0x2B, select 0x2C-0x33, Play 0x34, Stop 0x35, manopole 1-8 = 0x1E-0x25 (valore assoluto), fader 1-8 = 0x28-0x2F.
+    I numeri si sovrappongono (es. Rec 5 e fader 1 sono 0x28): un tasto manda solo 0x7F isolato e poi 0, un fader o una manopola un flusso di valori. */
+class SecondBank
+{
+public:
+    Event feed (int cc, int value, double nowMs);
+    static bool handles (int cc) noexcept { return cc >= 0x14 && cc <= 0x35; }
+
+private:
+    double lastMs[0x36] {};
+    int lastVal[0x36] {};
+    bool down[0x36] {};
+    int knobPrev[8] { -1, -1, -1, -1, -1, -1, -1, -1 };
+};
 
 /** Ingresso MIDI: applica i comandi alle tracce (8 per volta, a banchi) e al trasporto. */
 class Surface : private juce::MidiInputCallback, private juce::Timer
@@ -56,6 +72,7 @@ private:
     std::vector<std::unique_ptr<juce::MidiOutput>> outputs;   // le uscite con lo stesso nome degli ingressi aperti
     int leds[0x60];   // ultimo stato inviato di ogni led: -1 sconosciuto, 0 spento, 1 acceso
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+    SecondBank second;
     int bank = 0;   // indice della prima traccia dei fader
     int scrubFrames = 1;
     mutable juce::CriticalSection lock;
