@@ -3250,6 +3250,12 @@ void TimelineView::showTrackMenu (int trackId)
         m.addItem (2, TRANS ("Elimina traccia"));
         m.addItem (13, TRANS ("Blocca la traccia (Lock)"), true, project.trackLocked (trackId));
         m.addItem (14, TRANS ("Nascondi la traccia"));
+        {
+            bool allCompact = true;   // la voce diventa "Altezza normale" se le tracce sono gia' compatte
+            for (int id : project.isTrackSelected (trackId) ? project.selectedTracks() : std::vector<int> { trackId })
+                if (const auto* tr = project.findTrack (id)) allCompact = allCompact && tr->live->height.load() <= minTrackH;
+            m.addItem (7, allCompact ? TRANS ("Altezza normale della traccia") : TRANS ("Compatta la traccia in altezza"));
+        }
         m.addItem (380, TRANS ("Ritardo della traccia (Track Delay)..."));
         {
             juce::PopupMenu vers;
@@ -3312,6 +3318,13 @@ void TimelineView::showTrackMenu (int trackId)
         else if (r == 6) p.clearAutomation (trackId);
         else if (r == 13) p.setTracksLocked (targets, ! p.trackLocked (trackId));
         else if (r == 14) p.setTracksHidden (targets, true);
+        else if (r == 7)
+        {
+            bool allCompact = true;
+            for (int id : targets) if (const auto* tr = p.findTrack (id)) allCompact = allCompact && tr->live->height.load() <= safe->minTrackH;
+            for (int id : targets) if (auto* tr = p.findTrack (id)) tr->live->height = allCompact ? 96 : safe->minTrackH;
+            p.liveChanged(); safe->updateScrollBars(); safe->repaint();
+        }
         else if (r == 380) safe->trackDelayDialog (trackId);
         else if (r == 720) safe->chooseTrackImage (targets);
         else if (r >= 700 && r <= 701 + kNumTrackIcons) p.setTracksIcon (targets, r == 700 ? 0 : r == 701 ? -1 : r - 701, {});

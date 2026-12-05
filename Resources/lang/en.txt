@@ -121,6 +121,8 @@ language: English
 "Adatta allo schermo" = "Fit to screen"
 "Adatta il progetto alla finestra (Maiusc + Z)" = "Fit the project to the window (Shift + Z)"
 "Adatta l'altezza delle tracce" = "Fit track height"
+"Compatta la traccia in altezza" = "Compact track height"
+"Altezza normale della traccia" = "Normal track height"
 "Adatta l'altezza delle tracce alla finestra (Maiusc + F)" = "Fit track height to the window (Shift + F)"
 "Aggancia il trasporto al timecode MTC" = "Lock the transport to MTC timecode"
 "Aggancia la finestra video" = "Dock the video window"
