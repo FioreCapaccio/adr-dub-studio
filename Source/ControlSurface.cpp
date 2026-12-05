@@ -45,18 +45,28 @@ float faderToDb (float pos)
 
 juce::String savedDevice() { return settings().getValue ("surface.device", ""); }
 
-Surface::Surface (Project& p, Transport t) : project (p), tr (std::move (t)) { setScrubFrames (settings().getIntValue ("surface.scrubFrames", 1)); }
+Surface::Surface (Project& p, Transport t) : project (p), tr (std::move (t)) { std::fill (std::begin (leds), std::end (leds), -1); setScrubFrames (settings().getIntValue ("surface.scrubFrames", 1)); }
 
-Surface::~Surface() { *alive = false; for (auto& i : inputs) i->stop(); }
+Surface::~Surface() { *alive = false; stopTimer(); allLedsOff(); for (auto& i : inputs) i->stop(); }
 
 juce::String Surface::open (const juce::String& id)
 {
+    stopTimer();
+    allLedsOff();
+    outputs.clear();
     for (auto& i : inputs) i->stop();
     inputs.clear();
     if (id.isEmpty()) return {};
+    juce::StringArray names;
     for (auto& d : juce::MidiInput::getAvailableDevices())
         if (id == "*" || d.identifier == id)
-            if (auto in = juce::MidiInput::openDevice (d.identifier, this)) { in->start(); inputs.push_back (std::move (in)); }
+            if (auto in = juce::MidiInput::openDevice (d.identifier, this)) { in->start(); inputs.push_back (std::move (in)); names.add (d.name); }
+    // i led dei tasti: il mixer li accende solo se l'app gli rimanda lo stato. Se non c'e' un'uscita con lo stesso nome si va avanti senza led
+    for (auto& d : juce::MidiOutput::getAvailableDevices())
+        if (names.contains (d.name))
+            if (auto out = juce::MidiOutput::openDevice (d.identifier)) outputs.push_back (std::move (out));
+    std::fill (std::begin (leds), std::end (leds), -1);
+    if (! outputs.empty()) { refreshLeds(); startTimerHz (15); }
     return inputs.empty() ? TRANS ("Impossibile aprire l'ingresso MIDI.") : juce::String();
 }
 
@@ -73,6 +83,36 @@ void Surface::handleIncomingMidiMessage (juce::MidiInput* src, const juce::MidiM
         lastSrc = src; lastRaw = raw; lastMs = now;
     }
     juce::MessageManager::callAsync ([this, e, a = alive] { if (*a) apply (e); });
+}
+
+void Surface::setLed (int note, bool on)
+{
+    if (note < 0 || note >= 0x60 || leds[note] == (on ? 1 : 0)) return;
+    leds[note] = on ? 1 : 0;
+    const auto m = juce::MidiMessage::noteOn (1, note, (juce::uint8) (on ? 127 : 0));
+    for (auto& o : outputs) o->sendMessageNow (m);
+}
+
+void Surface::refreshLeds()
+{
+    if (outputs.empty()) return;
+    for (int s = 0; s < 8; ++s)
+    {
+        const auto* t = trackAt (s);
+        setLed (s,      t != nullptr && t->live->armed.load());
+        setLed (8 + s,  t != nullptr && t->live->solo.load());
+        setLed (16 + s, t != nullptr && t->live->mute.load());
+        setLed (24 + s, t != nullptr && project.isTrackSelected (t->id));
+    }
+    const bool playing = tr.isPlaying && tr.isPlaying(), recording = tr.isRecording && tr.isRecording();
+    setLed (0x5E, playing);
+    setLed (0x5F, recording);
+    setLed (0x5D, ! playing && ! recording);
+}
+
+void Surface::allLedsOff()
+{
+    for (int n = 0; n < 0x60; ++n) if (leds[n] == 1) setLed (n, false);
 }
 
 Track* Surface::trackAt (int strip)

@@ -19,7 +19,7 @@ Event decode (const juce::MidiMessage&);
 float faderToDb (float pos01);
 
 /** Ingresso MIDI: applica i comandi alle tracce (8 per volta, a banchi) e al trasporto. */
-class Surface : private juce::MidiInputCallback
+class Surface : private juce::MidiInputCallback, private juce::Timer
 {
 public:
     struct Transport
@@ -27,6 +27,7 @@ public:
         std::function<void()> play, stop, record, rewind, forward;
         std::function<void (Track&)> arm;
         std::function<void (int frames)> scrub;   // manopola 1: sposta la testina di N fotogrammi (+ avanti)
+        std::function<bool()> isPlaying, isRecording;   // per i led dei tasti Play, Stop e Record del mixer
     };
     Surface (Project&, Transport);
     ~Surface() override;
@@ -42,11 +43,18 @@ public:
 
 private:
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
+    void timerCallback() override { refreshLeds(); }
     Track* trackAt (int strip);
+    /** Led dei tasti del mixer (Mackie Control: la stessa nota del tasto, velocita' 127 acceso e 0 spento), solo se cambiano. */
+    void setLed (int note, bool on);
+    void refreshLeds();
+    void allLedsOff();
 
     Project& project;
     Transport tr;
     std::vector<std::unique_ptr<juce::MidiInput>> inputs;
+    std::vector<std::unique_ptr<juce::MidiOutput>> outputs;   // le uscite con lo stesso nome degli ingressi aperti
+    int leds[0x60];   // ultimo stato inviato di ogni led: -1 sconosciuto, 0 spento, 1 acceso
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     int bank = 0;   // indice della prima traccia dei fader
     int scrubFrames = 1;
