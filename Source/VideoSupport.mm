@@ -1,6 +1,7 @@
 #define DONT_SET_USING_JUCE_NAMESPACE 1   // evita conflitti con Point/Component dei framework Apple
 #include "VideoSupport.h"
 
+#import <AppKit/AppKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMedia/CoreMedia.h>
 
@@ -547,6 +548,30 @@ void setNativePlayerRate (juce::Component& videoComponent, double rate)
             }
             return;
         }
+}
+
+/** Spegne le tracce audio del lettore nativo: l'audio lo suona il motore di ADR Dub Studio. Anche a volume 0 il lettore crea una sua coda audio sull'uscita predefinita
+    del Mac, e se quell'uscita non risponde (es. l'HDMI di un monitor) ogni chiamata del lettore, come currentTime, blocca il thread principale: testina e video fermi con l'audio che va. */
+bool disableNativePlayerAudio (juce::Component& videoComponent)
+{
+    for (int i = 0; i < videoComponent.getNumChildComponents(); ++i)
+        if (auto* nv = dynamic_cast<juce::NSViewComponent*> (videoComponent.getChildComponent (i)))
+        {
+            NSView* view = (__bridge NSView*) nv->getView();
+            // JUCE tiene il lettore in un AVPlayerLayer (vista senza controlli) o in una AVPlayerView
+            AVPlayer* p = [view.layer isKindOfClass: [AVPlayerLayer class]] ? ((AVPlayerLayer*) view.layer).player
+                        : [view respondsToSelector: @selector (player)] ? [(id) view player] : nil;
+            if (p == nil || p.currentItem == nil) return false;
+            p.muted = YES;
+            bool any = false;
+            for (AVPlayerItemTrack* t in p.currentItem.tracks)
+            {
+                NSString* mt = t.assetTrack.mediaType;
+                if (mt == nil || [mt isEqualToString: AVMediaTypeAudio]) { t.enabled = NO; any = any || mt != nil; }
+            }
+            return any;   // false = nessuna traccia audio trovata (ancora): si riprova
+        }
+    return false;
 }
 
 bool extractAudio (const juce::File&, const juce::File&, juce::String& error) { error = TRANS ("Non usato su macOS."); return false; }

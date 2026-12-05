@@ -61,6 +61,8 @@ bool decodeAudioNative (const juce::File&, double targetRate, juce::AudioBuffer<
 /** Regola la velocita' del lettore nativo dentro un juce::VideoComponent (macOS): serve a recuperare piccole differenze di sincronia
     senza saltare. Altrove non fa nulla. */
 void setNativePlayerRate (juce::Component& videoComponent, double rate);
+/** Spegne l'audio del lettore nativo (macOS). Ritorna true quando le tracce erano disponibili; altrove non fa nulla e ritorna true. */
+bool disableNativePlayerAudio (juce::Component& videoComponent);
 
 /** Solo con il backend ffmpeg (Windows): estrae la prima traccia audio del video in un WAV a virgola mobile, nella frequenza originale. */
 bool extractAudio (const juce::File& video, const juce::File& wavOut, juce::String& error);

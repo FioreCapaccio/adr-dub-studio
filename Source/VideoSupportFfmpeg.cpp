@@ -59,6 +59,7 @@ bool usesExternalDecoder() { return true; }
 bool decodeAudioNative (const juce::File&, double, juce::AudioBuffer<float>&, const std::function<void (float)>&, juce::String&) { return false; }   // qui si estrae con ffmpeg in un WAV
 
 void setNativePlayerRate (juce::Component&, double) {}
+bool disableNativePlayerAudio (juce::Component&) { return true; }
 
 juce::String ffmpegStatus()
 {

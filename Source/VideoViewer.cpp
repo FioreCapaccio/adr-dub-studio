@@ -167,6 +167,7 @@ void VideoViewer::setVideo (std::shared_ptr<VideoAsset> a)
 
     loaded = false;
     running = false;
+    audioOff = false;
     lastSetPos = -1.0;
     video.setVisible (false);
     video.closeVideo();
@@ -177,6 +178,7 @@ void VideoViewer::setVideo (std::shared_ptr<VideoAsset> a)
     {
         if (safe == nullptr || ! r.wasOk()) return;
         safe->video.setAudioVolume (0.0f);   // l'audio lo suona il motore di ADR Dub Studio
+        safe->audioOff = fc::video::disableNativePlayerAudio (safe->video);
         safe->loaded = true;
         safe->video.setVisible (true);
         safe->resized();
@@ -248,6 +250,7 @@ void VideoViewer::sync (double t, bool playing)
     if (! loaded) return;
 
     const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    if (! audioOff) audioOff = fc::video::disableNativePlayerAudio (video);   // le tracce a volte compaiono dopo il caricamento
 
     if (playing && vt >= 0.0 && vt < dur)
     {

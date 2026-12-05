@@ -79,7 +79,7 @@ private:
 
     VideoWidget video { false };
     std::shared_ptr<VideoAsset> asset;
-    bool loaded = false, running = false, detached = false;
+    bool loaded = false, running = false, detached = false, audioOff = false;
     double lastSetPos = -1.0, holdoffUntil = 0.0, lastShown = -1.0;
     juce::String timecodeText;
 

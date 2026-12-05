@@ -4082,6 +4082,35 @@ private:
             expect (! eg.isPlaying() && eg.getPosition() == 24000, "Scatto: durante il frammento la testina non si sposta e il Play resta spento");
             for (int b = 0; b < 8; ++b) eg.audioDeviceIOCallbackWithContext (nullptr, 0, outs, 2, 480, juce::AudioIODeviceCallbackContext());
             expect (! eg.isPlaying() && eg.getPosition() == 24000, "Scatto: a fine frammento la testina e' ancora al punto chiesto (niente avanzamento di 90 ms)");
+
+            // qualunque sequenza di scatti, play, stop e salti: dopo un Play la testina deve avanzare
+            juce::Random rnd (42);
+            int bad = 0;
+            auto run = [&] (int blocks) { for (int b = 0; b < blocks; ++b) eg.audioDeviceIOCallbackWithContext (nullptr, 0, outs, 2, 480, juce::AudioIODeviceCallbackContext()); };
+            for (int it = 0; it < 3000; ++it)
+            {
+                switch (rnd.nextInt (6))
+                {
+                    case 0: eg.scrubSnippet (rnd.nextInt (20000)); break;
+                    case 1: eg.stop(); break;
+                    case 2: eg.setPosition (rnd.nextInt (20000)); break;
+                    case 3: eg.scrub (rnd.nextInt (20000)); break;
+                    case 4: run (rnd.nextInt (14)); break;
+                    default: break;
+                }
+                if (rnd.nextInt (5) == 0)
+                {
+                    eg.play();
+                    run (1);
+                    const auto before = eg.getPosition();
+                    run (10);
+                    const auto after = eg.getPosition();
+                    if (! eg.isPlaying() || after < before + 4000) { if (++bad <= 3) std::cout << "   [diag] it=" << it << " playing=" << eg.isPlaying() << " before=" << before << " after=" << after << std::endl; }
+                    eg.stop();
+                    run (3);
+                }
+            }
+            expect (bad == 0, "Scatto: dopo qualunque sequenza di scatti, stop e salti, il Play fa avanzare la testina (" + juce::String (bad) + " casi)");
         }
         ev (K::Mute, 0); ev (K::Solo, 0); ev (K::Rec, 2); ev (K::Play, 0); ev (K::Select, 3);
         auto& t = p.getSession().tracks;
@@ -5498,7 +5527,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.66.0"; }
+    const juce::String getApplicationVersion() override { return "2.66.1"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override
