@@ -57,13 +57,14 @@ VideoViewer::VideoViewer()
 {
     addChildComponent (video);
 
-    for (auto* b : { &detachBtn, &fullBtn, &minusFrame, &minusMs, &plusMs, &plusFrame, &resetBtn })
+    for (auto* b : { &detachBtn, &fullBtn, &mirrorBtn, &minusFrame, &minusMs, &plusMs, &plusFrame, &resetBtn })
     {
         b->setWantsKeyboardFocus (false);
         addAndMakeVisible (*b);
     }
     detachBtn.setTooltip (TRANS ("Apre il video in una finestra separata (spostabile su un altro schermo)"));
     fullBtn.setTooltip (TRANS ("Video a tutto schermo (Esc per uscire)"));
+    mirrorBtn.setTooltip (TRANS ("Duplica il video a tutto schermo sul secondo monitor (se collegato), senza muovere questa finestra"));
     minusFrame.setTooltip (TRANS ("Anticipa il video di un fotogramma"));
     plusFrame.setTooltip (TRANS ("Ritarda il video di un fotogramma"));
     minusMs.setTooltip (TRANS ("Anticipa il video di 1 ms (tieni premuto per ripetere)"));
@@ -73,6 +74,7 @@ VideoViewer::VideoViewer()
 
     detachBtn.onClick = [this] { if (onDetachToggle) onDetachToggle(); };
     fullBtn.onClick = [this] { if (onFullscreenToggle) onFullscreenToggle(); };
+    mirrorBtn.onClick = [this] { if (onMirrorToggle) onMirrorToggle(); };
     minusMs.onClick = [this] { nudge (-0.001); };
     plusMs.onClick = [this] { nudge (0.001); };
     minusFrame.onClick = [this] { if (asset) nudge (-1.0 / juce::jmax (1.0, asset->fps)); };
@@ -111,6 +113,23 @@ void VideoViewer::setDetached (bool d)
     detached = d;
     detachBtn.setButtonText (d ? TRANS ("AGGANCIA") : TRANS ("STACCA"));
     detachBtn.setTooltip (d ? TRANS ("Riporta il video nella finestra principale") : TRANS ("Apre il video in una finestra separata (spostabile su un altro schermo)"));
+    repaint();
+}
+
+void VideoViewer::setMirrorActive (bool on)
+{
+    mirrorBtn.setButtonText (on ? TRANS ("CHIUDI SCHERMO 2") : TRANS ("SCHERMO 2"));
+    resized();
+}
+
+void VideoViewer::setClean (bool c)
+{
+    clean = c;
+    topH = c ? 0 : 34;
+    bottomH = c ? 0 : 58;
+    for (auto* b : std::initializer_list<juce::Component*> { &detachBtn, &fullBtn, &mirrorBtn, &minusFrame, &minusMs, &plusMs, &plusFrame, &resetBtn, &offsetLabel })
+        b->setVisible (! c);
+    resized();
     repaint();
 }
 
@@ -168,7 +187,7 @@ void VideoViewer::setVideo (std::shared_ptr<VideoAsset> a)
 
 juce::Rectangle<int> VideoViewer::pictureArea() const
 {
-    auto area = getLocalBounds().withTrimmedTop (topH).withTrimmedBottom (bottomH + adrH()).reduced (10, 8);
+    auto area = getLocalBounds().withTrimmedTop (topH).withTrimmedBottom (bottomH + adrH()).reduced (clean ? 0 : 10, clean ? 0 : 8);
     if (asset == nullptr || asset->width <= 0 || asset->height <= 0) return area;
     const double ar = (double) asset->width / (double) asset->height;
     int w = area.getWidth(), h = (int) std::round (w / ar);
@@ -184,6 +203,8 @@ void VideoViewer::resized()
     fullBtn.setBounds (top.removeFromRight (112));
     top.removeFromRight (6);
     detachBtn.setBounds (top.removeFromRight (86));
+    top.removeFromRight (6);
+    mirrorBtn.setBounds (top.removeFromRight (mirrorBtn.getButtonText().length() > 9 ? 150 : 96));
 
     auto bar = getLocalBounds().removeFromBottom (bottomH).reduced (12, 0).withTrimmedTop (22).withTrimmedBottom (8);
     // controlli offset a destra: [-F][-][ valore ][+][+F][0]
@@ -289,9 +310,11 @@ void VideoViewer::sync (double t, bool playing)
 
 void VideoViewer::paint (juce::Graphics& g)
 {
-    g.fillAll (well);
+    g.fillAll (clean ? juce::Colours::black : well);
 
     // barra superiore
+    if (! clean)
+    {
     auto top = getLocalBounds().removeFromTop (topH);
     g.setGradientFill (juce::ColourGradient (panelTop, 0.0f, 0.0f, panel, 0.0f, (float) topH, false));
     g.fillRect (top);
@@ -308,7 +331,8 @@ void VideoViewer::paint (juce::Graphics& g)
         g.setFont (font (11.0f));
         g.drawText (asset->file.getFileName() + "   " + juce::String (asset->width) + "x" + juce::String (asset->height)
                         + "   " + juce::String (asset->fps, 3) + TRANS (" fps"),
-                    78, 0, getWidth() - 78 - 212, topH, juce::Justification::centredLeft, true);
+                    78, 0, getWidth() - 78 - 212 - (mirrorBtn.getWidth() + 6), topH, juce::Justification::centredLeft, true);
+    }
     }
 
     // area immagine con cornice
@@ -404,7 +428,7 @@ void VideoViewer::paint (juce::Graphics& g)
         g.drawRect (getLocalBounds().withTrimmedBottom (bottomH), 3);
     }
 
-    if (const int cv = countValue(); cv > 0)   // anche nella barra alta, che non e' coperta dal video
+    if (const int cv = countValue(); cv > 0 && ! clean)   // anche nella barra alta, che non e' coperta dal video
     {
         g.setColour (juce::Colour (0xffffc94d));
         g.setFont (font (16.0f, true));
@@ -412,6 +436,7 @@ void VideoViewer::paint (juce::Graphics& g)
     }
 
     // barra inferiore
+    if (clean) return;
     auto bar = getLocalBounds().removeFromBottom (bottomH);
     g.setGradientFill (juce::ColourGradient (panel, 0.0f, (float) bar.getY(), panelTop, 0.0f, (float) bar.getBottom(), false));
     g.fillRect (bar);

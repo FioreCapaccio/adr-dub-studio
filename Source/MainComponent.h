@@ -154,6 +154,8 @@ private:
     void armSelectedTrack();
     void setViewerDetached (bool detach);
     void toggleVideoFullscreen();
+    void toggleVideoMirror();   // duplicato del video a tutto schermo sul secondo monitor
+    void closeVideoMirror();
     void updateTitle();
     void syncToggles();
     void layoutAll();
@@ -303,6 +305,8 @@ private:
     int64_t auditionStop = 0;         // posizione a cui l'ascolto di un take si ferma da solo           // posizione a cui la registrazione si ferma da sola
     juce::String adrViewerKey;
     std::unique_ptr<VideoWindow> videoWindow;   // dichiarata dopo 'viewer': viene distrutta prima
+    std::unique_ptr<VideoViewer> mirrorViewer;  // secondo visualizzatore (senza barre) per il monitor esterno; prima della sua finestra
+    std::unique_ptr<VideoWindow> mirrorWindow;
     juce::TooltipWindow tooltipWindow { this, 450 };
 
     std::unique_ptr<juce::FileChooser> chooser;

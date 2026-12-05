@@ -120,13 +120,17 @@ Panel::Panel (Surface& s) : surface (s)
     deviceLbl.setText (TRANS ("CONTROLLER MIDI (MACKIE CONTROL)"), juce::dontSendNotification);
     deviceLbl.setFont (font (12.0f, true));
     deviceLbl.setColour (juce::Label::textColourId, dim);
-    infos = juce::MidiInput::getAvailableDevices();
-    devices.addItem (TRANS ("(disattivato)"), 1);
-    devices.addItem (TRANS ("Tutti gli ingressi MIDI"), 2);
-    for (int i = 0; i < infos.size(); ++i) devices.addItem (infos[i].name, i + 3);
-    const auto saved = savedDevice();
-    devices.setSelectedId (saved.isEmpty() ? 1 : saved == "*" ? 2 : 1, juce::dontSendNotification);
-    for (int i = 0; i < infos.size(); ++i) if (infos[i].identifier == saved) devices.setSelectedId (i + 3, juce::dontSendNotification);
+    fillDevices();
+    btBtn.setTooltip (TRANS ("Apre il pannello di macOS per collegare un mixer MIDI Bluetooth (BLE MIDI): metti prima il mixer in modalita' di abbinamento"));
+    btBtn.onClick = [this]
+    {
+        juce::Component::SafePointer<Panel> safe (this);
+        juce::BluetoothMidiDevicePairingDialogue::open (juce::ModalCallbackFunction::create ([safe] (int)
+        {
+            // il mixer appena collegato compare tra gli ingressi dopo un attimo
+            juce::Timer::callAfterDelay (1500, [safe] { if (safe != nullptr) { safe->fillDevices(); safe->apply(); } });
+        }));
+    };
     scrubLbl.setText (TRANS ("MANOPOLA 1: FOTOGRAMMI PER SCATTO (scorrimento del video)"), juce::dontSendNotification);
     scrubLbl.setFont (font (12.0f, true));
     scrubLbl.setColour (juce::Label::textColourId, dim);
@@ -146,8 +150,8 @@ Panel::Panel (Surface& s) : surface (s)
     hint.setJustificationType (juce::Justification::topLeft);
     hint.setText (TRANS ("Fader 1-8: volume delle 8 tracce visibili. Manopola 1: scorre il video avanti e indietro (fotogrammi per scatto: vedi sopra). Manopole 2-8: pan. Tasti Rec, Solo, Mute, Select per traccia; Stop, Play, Record per il trasporto; « e » per la battuta ADR (o il marker, se non ci sono battute) precedente/successiva; "
                          "Banco -/+ per passare alle 8 tracce successive. I fader non sono motorizzati: se la posizione non corrisponde al volume, il volume salta al primo movimento. "
-                         "Se il mixer ha piu' porte MIDI e non risponde, scegli \"Tutti gli ingressi MIDI\"."), juce::dontSendNotification);
-    for (auto* c : std::initializer_list<juce::Component*> { &deviceLbl, &devices, &scrubLbl, &scrubStep, &status, &hint }) addAndMakeVisible (*c);
+                         "Se il mixer ha piu' porte MIDI e non risponde, scegli \"Tutti gli ingressi MIDI\". Per un mixer Bluetooth usa il pulsante qui sopra (il mixer va messo prima in abbinamento)."), juce::dontSendNotification);
+    for (auto* c : std::initializer_list<juce::Component*> { &deviceLbl, &devices, &btBtn, &scrubLbl, &scrubStep, &status, &hint }) addAndMakeVisible (*c);
     loading = false;
     devices.onChange = [this] { apply(); };
     apply();
@@ -157,6 +161,18 @@ Panel::Panel (Surface& s) : surface (s)
 void Panel::timerCallback()
 {
     if (surface.isOpen()) status.setText (TRANS ("Attivo - ultimo comando ricevuto: ") + (surface.lastEvent().isEmpty() ? TRANS ("nessuno") : surface.lastEvent()), juce::dontSendNotification);
+}
+
+void Panel::fillDevices()
+{
+    infos = juce::MidiInput::getAvailableDevices();
+    devices.clear (juce::dontSendNotification);
+    devices.addItem (TRANS ("(disattivato)"), 1);
+    devices.addItem (TRANS ("Tutti gli ingressi MIDI"), 2);
+    for (int i = 0; i < infos.size(); ++i) devices.addItem (infos[i].name, i + 3);
+    const auto saved = savedDevice();
+    devices.setSelectedId (saved.isEmpty() ? 1 : saved == "*" ? 2 : 1, juce::dontSendNotification);
+    for (int i = 0; i < infos.size(); ++i) if (infos[i].identifier == saved) devices.setSelectedId (i + 3, juce::dontSendNotification);
 }
 
 void Panel::apply()
@@ -176,6 +192,8 @@ void Panel::resized()
     auto r = getLocalBounds().reduced (18);
     deviceLbl.setBounds (r.removeFromTop (22));
     devices.setBounds (r.removeFromTop (28));
+    r.removeFromTop (6);
+    btBtn.setBounds (r.removeFromTop (28).removeFromLeft (260));
     r.removeFromTop (10);
     scrubLbl.setBounds (r.removeFromTop (22));
     scrubStep.setBounds (r.removeFromTop (28));

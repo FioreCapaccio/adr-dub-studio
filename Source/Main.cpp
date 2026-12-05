@@ -4065,6 +4065,7 @@ private:
         ev (K::Knob, 1, -4.0f);
         int scrubbed = 0;
         sf::Surface s2 (p, { {}, {}, {}, {}, {}, {}, [&] (int f) { scrubbed += f; } });
+        s2.setScrubFrames (1);   // il passo salvato nelle impostazioni dell'utente non deve influire sul test
         sf::Event k0; k0.kind = K::Knob; k0.index = 0; k0.value = 3.0f; s2.apply (k0);
         expect (scrubbed == 3 && p.getSession().tracks[0].live->pan.load() == 0.0f, "Controller: la manopola 1 scorre il video e non cambia il pan");
         s2.setScrubFrames (5); s2.apply (k0);
@@ -5497,7 +5498,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.65.4"; }
+    const juce::String getApplicationVersion() override { return "2.66.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

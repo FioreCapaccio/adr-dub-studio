@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(ArotronStudio VERSION 2.65.4 LANGUAGES C CXX)
+project(ArotronStudio VERSION 2.66.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,14 +43,16 @@ endif()
 juce_add_gui_app(ArotronStudio
     ${_adr_wv2}
     PRODUCT_NAME "ADR Dub Studio"
-    VERSION 2.65.4
-    BUNDLE_VERSION 2.65.4
+    VERSION 2.66.0
+    BUNDLE_VERSION 2.66.0
     COMPANY_NAME "Arotron"
     BUNDLE_ID "com.arotron.studio"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
     DOCUMENT_EXTENSIONS adb arostudio
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "ADR Dub Studio usa il microfono per registrare l'audio sulle tracce."
+    BLUETOOTH_PERMISSION_ENABLED TRUE
+    BLUETOOTH_PERMISSION_TEXT "ADR Dub Studio usa il Bluetooth per collegare senza fili un mixer MIDI."
     CAMERA_PERMISSION_ENABLED FALSE)
 
 juce_generate_juce_header(ArotronStudio)
@@ -163,7 +165,7 @@ target_compile_definitions(ArotronStudio PRIVATE
     ADR_ARA=$<BOOL:${ADR_ARA_SDK}>
     JUCE_MODAL_LOOPS_PERMITTED=0
     JUCE_APPLICATION_NAME_STRING="ADR Dub Studio"
-    JUCE_APPLICATION_VERSION_STRING="2.65.4")
+    JUCE_APPLICATION_VERSION_STRING="2.66.0")
 
 if(ADR_FFMPEG_VIDEO)
     target_compile_definitions(ArotronStudio PRIVATE ADR_FFMPEG_VIDEO=1)

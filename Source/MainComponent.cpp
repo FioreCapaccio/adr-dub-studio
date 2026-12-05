@@ -286,6 +286,7 @@ MainComponent::MainComponent()
     addChildComponent (viewer);
     viewer.onDetachToggle = [this] { setViewerDetached (videoWindow == nullptr); };
     viewer.onFullscreenToggle = [this] { toggleVideoFullscreen(); };
+    viewer.onMirrorToggle = [this] { toggleVideoMirror(); };
     viewer.onOffsetChanged = [this] (double s) { project->setVideoOffset (s); timeline->repaint(); };
     viewer.tcFormatter = [this] (double s) { return project->formatTc (s); };
     addAndMakeVisible (inMeter);
@@ -439,6 +440,7 @@ MainComponent::~MainComponent()
     runningFlag().deleteFile();      // chiusura regolare: niente recupero al prossimo avvio
     autosaveFile().deleteFile();
     autosaveInfo().deleteFile();
+    closeVideoMirror();
     if (videoWindow != nullptr) { videoWindow->clearContentComponent(); videoWindow.reset(); }
     scriptWindow.reset();
     sampleWindow.reset();
@@ -698,6 +700,56 @@ void MainComponent::setViewerDetached (bool detach)
     commandManager.commandStatusChanged();
 }
 
+void MainComponent::closeVideoMirror()
+{
+    if (mirrorWindow != nullptr)
+    {
+        mirrorWindow->setFullScreen (false);
+        mirrorWindow->clearContentComponent();
+        mirrorWindow.reset();
+    }
+    mirrorViewer.reset();
+    viewer.setMirrorActive (false);
+    commandManager.commandStatusChanged();
+}
+
+void MainComponent::toggleVideoMirror()
+{
+    if (mirrorWindow != nullptr) { closeVideoMirror(); return; }
+    if (project->getSession().video == nullptr) return;
+
+    // schermo di destinazione: il primo che non ospita la finestra principale
+    const auto& displays = juce::Desktop::getInstance().getDisplays();
+    const auto* mine = displays.getDisplayForRect (getTopLevelComponent()->getScreenBounds());
+    const juce::Displays::Display* target = nullptr;
+    for (const auto& d : displays.displays)
+        if (&d != mine) { target = &d; break; }
+    if (target == nullptr)
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, TRANS ("Video sul secondo schermo"),
+                                                TRANS ("Non c'e' un secondo schermo collegato: collega un monitor e riprova."));
+        return;
+    }
+
+    mirrorViewer = std::make_unique<VideoViewer>();
+    mirrorViewer->setClean (true);
+    mirrorViewer->setVideo (shownVideo);
+    mirrorWindow = std::make_unique<VideoWindow> ([this] { closeVideoMirror(); });
+    mirrorWindow->escCloses = true;
+    mirrorWindow->setContentNonOwned (mirrorViewer.get(), false);
+    mirrorWindow->addKeyListener (commandManager.getKeyMappings());   // i tasti (spazio, ecc.) funzionano anche se il fuoco finisce qui
+    mirrorWindow->setBounds (target->userArea.withSizeKeepingCentre (960, 540));
+    mirrorWindow->setVisible (true);
+    mirrorWindow->setFullScreen (true);
+    viewer.setMirrorActive (true);
+    adrViewerKey.clear();
+    updateAdrViewer();
+    commandManager.commandStatusChanged();
+    // il fuoco torna alla finestra principale: si continua a lavorare da li'
+    juce::Component::SafePointer<MainComponent> safe (this);
+    juce::Timer::callAfterDelay (900, [safe] { if (safe != nullptr && safe->mirrorWindow != nullptr) safe->getTopLevelComponent()->toFront (true); });
+}
+
 void MainComponent::toggleVideoFullscreen()
 {
     if (project->getSession().video == nullptr) return;
@@ -792,7 +844,9 @@ void MainComponent::timerCallback()
     // mentre scorre il tempo la barra spazio deve fermare: i campi di testo della barra non devono tenere il focus
     if ((playing || engine.isRecording()) && (tcEdit.hasKeyboardFocus (false) || markerEdit.hasKeyboardFocus (false))) grabKeyboardFocus();
 
-    viewer.sync ((double) (pos - (playing ? engine.getPdcLatency() : 0)) / project->getSampleRate(), playing);   // il video segue cio' che si sente
+    const double videoT = (double) (pos - (playing ? engine.getPdcLatency() : 0)) / project->getSampleRate();
+    viewer.sync (videoT, playing);   // il video segue cio' che si sente
+    if (mirrorViewer != nullptr) mirrorViewer->sync (videoT, playing);
     if (playing || wasPlayingForAdr) updateAdrViewer();   // il testo del dialogo segue la testina (e da fermo torna al cue selezionato)
     wasPlayingForAdr = playing;
     inMeter.setLevels (engine.inPeakL.exchange (0.0f), engine.inPeakR.exchange (0.0f));
@@ -849,6 +903,8 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster*)
     {
         shownVideo = project->getSession().video;
         viewer.setVideo (shownVideo);
+        if (mirrorViewer != nullptr) mirrorViewer->setVideo (shownVideo);
+        if (shownVideo == nullptr) closeVideoMirror();
         if (shownVideo == nullptr && videoWindow != nullptr) setViewerDetached (false);
         pendingFit = true;
         layoutAll();
@@ -995,6 +1051,7 @@ void MainComponent::startRecording()
         engine.setPunch (here, std::numeric_limits<int64_t>::max());
         engine.setBeeps (beeps);
         viewer.setCountIn ((double) here / rate, project->adrBeeps > 0 ? project->adrBeeps : 3);
+        if (mirrorViewer != nullptr) mirrorViewer->setCountIn ((double) here / rate, project->adrBeeps > 0 ? project->adrBeeps : 3);
         engine.play();
         repaint();
         return;
@@ -1060,6 +1117,7 @@ void MainComponent::finishRecording()
     engine.clearPunch();
     engine.clearBeeps();
     viewer.setCountIn (-1.0, 3);
+    if (mirrorViewer != nullptr) mirrorViewer->setCountIn (-1.0, 3);
     const int drops = engine.getDroppedBlocks();
     const auto results = engine.stopRecording();
     const int cueId = adrRecCue;
@@ -1886,7 +1944,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   cmdToolRange, cmdToolMute, cmdToolErase, cmdToolComp, cmdRangeSplit, cmdRangeDelete, cmdRangeRemove, cmdRangeTrim, cmdRangeLoop, cmdEditMode,
                   cmdStripSilence, cmdProcInvert, cmdProcReverse, cmdProcDc, cmdProcLufs, cmdInfoLine, cmdSnapZero, cmdAutoFade, cmdCrossfade, cmdBatchExport, cmdExportPackage, cmdExportTrackArchive, cmdImportTrackArchive, cmdNotes, cmdCycleMarker,
                   cmdToolWarp, cmdToolScrub, cmdWarpApply, cmdWarpCancel, cmdSyncSet, cmdSyncClear, cmdSyncToCue, cmdAlignPhrases, cmdToolEnvelope, cmdClearEnvelope, cmdSampleEditor, cmdSliceHits, cmdInsertTime, cmdRemoveTime, cmdPool, cmdLogicalEditor, cmdBatchRename, cmdRefAB, cmdRefTrack, cmdDirectorMix, cmdManual, cmdManualOther, cmdLicense, cmdEula, cmdThirdParty, cmdSeparateStems, cmdLevelTrack, cmdSplitVoices, cmdAraEdit,
-                  cmdClipNudgeL, cmdClipNudgeR, cmdClipNudgeLBig, cmdClipNudgeRBig });
+                  cmdClipNudgeL, cmdClipNudgeR, cmdClipNudgeLBig, cmdClipNudgeRBig, cmdMirrorVideo });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& i)
@@ -2071,6 +2129,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
 #endif
                                break;
         case cmdAddMasterPlugin: i.setInfo (TRANS ("Aggiungi plug-in VST3 al master..."), "", TRANS ("Traccia"), 0); break;
+        case cmdMirrorVideo:   i.setInfo (mirrorWindow != nullptr ? TRANS ("Chiudi il video sul secondo schermo") : TRANS ("Video a tutto schermo sul secondo schermo"), "", TRANS ("Vista"), 0);
+                               i.setActive (project->getSession().video != nullptr); break;
         case cmdDetachVideo:   i.setInfo (videoWindow != nullptr ? TRANS ("Aggancia la finestra video") : TRANS ("Stacca la finestra video"), "", TRANS ("Vista"), 0);
                                i.addDefaultKeypress ('d', shift); i.setActive (project->getSession().video != nullptr); break;
         case cmdFitTracks:     i.setInfo (TRANS ("Adatta l'altezza delle tracce"), "", TRANS ("Vista"), 0); i.addDefaultKeypress ('f', shift); break;
@@ -2360,6 +2420,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case cmdQuit:          requestQuit(); break;
         case cmdAddMasterPlugin: pluginHost->pickAndAdd (project->getSession().master, this); break;
         case cmdDetachVideo:   setViewerDetached (videoWindow == nullptr); break;
+        case cmdMirrorVideo:   toggleVideoMirror(); break;
         case cmdFitTracks:     timeline->fitTrackHeights(); break;
         case cmdVideoOffsetMinus: project->setVideoOffset (project->getSession().video ? project->getSession().video->offsetSec - 0.001 : 0.0); viewer.refreshOffset(); timeline->repaint(); break;
         case cmdVideoOffsetPlus:  project->setVideoOffset (project->getSession().video ? project->getSession().video->offsetSec + 0.001 : 0.0); viewer.refreshOffset(); timeline->repaint(); break;
@@ -2614,7 +2675,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         }
         case 7:
-            add ({ cmdSnap, cmdFollow, cmdInfoLine, cmdNotes, 0, cmdZoomIn, cmdZoomOut, cmdZoomFit, 0, cmdTaller, cmdShorter, cmdFitTracks, 0, cmdRulerTc, cmdShowVideo, cmdDetachVideo, cmdMixer });
+            add ({ cmdSnap, cmdFollow, cmdInfoLine, cmdNotes, 0, cmdZoomIn, cmdZoomOut, cmdZoomFit, 0, cmdTaller, cmdShorter, cmdFitTracks, 0, cmdRulerTc, cmdShowVideo, cmdDetachVideo, cmdMirrorVideo, cmdMixer });
             m.addSeparator();
             m.addSubMenu (TRANS ("Tema"), buildThemeMenu());
             m.addSubMenu (TRANS ("Layout"), buildLayoutMenu());
@@ -2890,6 +2951,7 @@ void MainComponent::updateAdrViewer()
     if (key == adrViewerKey) return;
     adrViewerKey = key;
     viewer.setAdr (info);
+    if (mirrorViewer != nullptr) mirrorViewer->setAdr (info);
 }
 
 void MainComponent::goToAdrCue (int cueId)

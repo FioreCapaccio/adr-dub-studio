@@ -66,11 +66,13 @@ public:
 
 private:
     void apply();
+    void fillDevices();   // rilegge gli ingressi MIDI (dopo aver collegato un mixer Bluetooth)
     void timerCallback() override;
     Surface& surface;
     juce::Label deviceLbl, scrubLbl, status, hint;
     juce::Slider scrubStep;
     juce::ComboBox devices;
+    juce::TextButton btBtn { TRANS ("COLLEGA MIXER BLUETOOTH...") };
     juce::Array<juce::MidiDeviceInfo> infos;
     bool loading = true;
 };

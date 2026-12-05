@@ -21,13 +21,16 @@ public:
     VideoViewer();
     ~VideoViewer() override;
 
-    std::function<void()> onDetachToggle, onFullscreenToggle;
+    std::function<void()> onDetachToggle, onFullscreenToggle, onMirrorToggle;
     std::function<void (double)> onOffsetChanged;   // secondi
     std::function<juce::String (double)> tcFormatter;   // timecode della sessione per un tempo della timeline
 
     void setVideo (std::shared_ptr<VideoAsset>);
     bool hasVideo() const noexcept { return asset != nullptr; }
     void setDetached (bool d);
+    void setMirrorActive (bool on);   // il video e' duplicato sul secondo schermo (cambia il testo del pulsante)
+    /** Solo immagine e striscia ADR, senza barre ne' pulsanti: per il duplicato a tutto schermo sul secondo monitor. */
+    void setClean (bool c);
     void refreshOffset();   // rilegge l'offset dal VideoAsset
 
     /** Striscia ADR sotto l'immagine: cue, dialogo e streamer (il video nativo non si puo' coprire con disegni). */
@@ -52,7 +55,8 @@ public:
     static juce::String formatTimecode (double seconds, double fps);
 
 private:
-    static constexpr int topH = 34, bottomH = 58;
+    int topH = 34, bottomH = 58;
+    bool clean = false;
     int adrH() const { return adr.active ? 44 + (int) std::round ((float) adr.dialogueSize * 1.3f * 2.0f) : 0; }   // spazio per due righe di dialogo
     AdrInfo adr;
     double curT = 0.0, countInSec = -1.0;
@@ -79,7 +83,7 @@ private:
     double lastSetPos = -1.0, holdoffUntil = 0.0, lastShown = -1.0;
     juce::String timecodeText;
 
-    juce::TextButton detachBtn { TRANS ("STACCA") }, fullBtn { TRANS ("TUTTO SCHERMO") };
+    juce::TextButton detachBtn { TRANS ("STACCA") }, fullBtn { TRANS ("TUTTO SCHERMO") }, mirrorBtn { TRANS ("SCHERMO 2") };
     juce::TextButton minusFrame { "-F" }, minusMs { "-" }, plusMs { "+" }, plusFrame { "+F" }, resetBtn { "0" };
     juce::Label offsetLabel;
 
@@ -102,8 +106,11 @@ public:
 
     void closeButtonPressed() override { if (onClose) onClose(); }
 
+    bool escCloses = false;   // duplicato sul secondo schermo: Esc chiude la finestra
+
     bool keyPressed (const juce::KeyPress& k) override
     {
+        if (k == juce::KeyPress::escapeKey && escCloses) { if (onClose) onClose(); return true; }
         if (k == juce::KeyPress::escapeKey && isFullScreen()) { setFullScreen (false); return true; }
         return false;
     }
