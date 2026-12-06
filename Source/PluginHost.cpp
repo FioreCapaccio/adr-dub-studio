@@ -5,12 +5,27 @@ namespace fc
 {
 using namespace theme;
 
+namespace
+{
+/** I gesti dei comandi (e i cambi di preset dei VST3) sono modifiche dell'utente; i valori che un plug-in cambia da solo no.
+    Puo' essere chiamato dal thread audio: alza solo una bandierina. */
+struct EditWatch : juce::AudioProcessorListener
+{
+    explicit EditWatch (std::shared_ptr<std::atomic<bool>> f) : flag (std::move (f)) {}
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override { *flag = true; }
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& d) override { if (d.nonParameterStateChanged || d.programChanged) *flag = true; }
+    std::shared_ptr<std::atomic<bool>> flag;
+};
+}
+
 //==============================================================================
 PluginWindow::PluginWindow (std::shared_ptr<InsertSlot> s, const juce::String& title, std::function<void (PluginWindow*)> onClose, std::function<void()> onBypassChanged)
     : juce::DocumentWindow (title, bg, juce::DocumentWindow::closeButton | juce::DocumentWindow::minimiseButton),
       slot (std::move (s)), closeCallback (std::move (onClose))
 {
     setUsingNativeTitleBar (true);
+    setAlwaysOnTop (true);   // resta davanti anche quando si clicca sulla finestra principale
 
     auto& p = *slot->plugin;
     juce::AudioProcessorEditor* editor = nullptr;
@@ -30,6 +45,7 @@ PluginWindow::PluginWindow (std::shared_ptr<InsertSlot> s, const juce::String& t
 PluginHost::PluginHost (AudioEngine& e) : engine (e)
 {
     formats.addFormat (new juce::VST3PluginFormat());
+    startTimerHz (4);
 }
 
 PluginHost::~PluginHost()
@@ -38,7 +54,7 @@ PluginHost::~PluginHost()
     closeAllWindows();
 }
 
-void PluginHost::closeAllWindows() { windows.clear(); }
+void PluginHost::closeAllWindows() { stopPreview(); windows.clear(); }
 
 juce::Array<juce::File> PluginHost::findInstalledVST3()
 {
@@ -109,6 +125,8 @@ void PluginHost::instantiate (std::shared_ptr<InsertSlot> slot, std::function<vo
                     inst->setStateInformation (mb.getData(), (int) mb.getSize());
                 slot->initialState.clear();
             }
+            slot->watch = std::make_unique<EditWatch> (edited);   // dopo lo stato salvato: ricaricarlo non e' una modifica
+            inst->addListener (slot->watch.get());
             slot->plugin = std::move (inst);
             slot->ready = true;
         }
@@ -191,11 +209,12 @@ void PluginHost::addFromFile (std::shared_ptr<TrackLive> live, const juce::File&
     });
 }
 
-void PluginHost::addBuiltin (std::shared_ptr<TrackLive> live, BuiltinFx::Kind kind, std::function<void (juce::String)> done)
+void PluginHost::addBuiltin (std::shared_ptr<TrackLive> live, BuiltinFx::Kind kind, std::function<void (juce::String)> done, const juce::String& stateB64)
 {
     auto slot = std::make_shared<InsertSlot>();
     slot->desc = BuiltinFx::describe (kind);
     slot->name = slot->desc.name;
+    slot->initialState = stateB64;
     instantiate (slot, [this, live, slot, done] (juce::String problem)
     {
         if (problem.isEmpty())
@@ -213,9 +232,16 @@ void PluginHost::pickAndAdd (std::shared_ptr<TrackLive> live, juce::Component* c
 {
     auto alive_ = std::weak_ptr<bool> (alive);
     PluginBrowser::Callbacks cbs;
-    cbs.builtin = [this, live, alive_] (BuiltinFx::Kind k)
+    cbs.builtin = [this, live, alive_] (BuiltinFx::Kind k, juce::String state)
     {
-        juce::MessageManager::callAsync ([this, live, k, alive_] { if (auto a = alive_.lock()) if (*a) addBuiltin (live, k); });
+        juce::MessageManager::callAsync ([this, live, k, state, alive_] { if (auto a = alive_.lock()) if (*a) addBuiltin (live, k, {}, state); });
+    };
+    cbs.beforeListen = [this, alive_]
+    {
+        auto a = alive_.lock();
+        if (a == nullptr || ! *a || engine.isRecording()) return false;
+        engine.stop();
+        return true;
     };
     cbs.vst3 = [this, live, alive_] (juce::File f)
     {
@@ -232,11 +258,15 @@ void PluginHost::pickAndAdd (std::shared_ptr<TrackLive> live, juce::Component* c
         });
     };
 
-    auto* browser = new PluginBrowser (findInstalledVST3(), cbs);
-    browser->setSize (600, 640);
+    stopPreview();
+    auto* content = new PluginBrowser (findInstalledVST3(), cbs, previewSource ? previewSource (*live) : PreviewSource(), &engine.deviceManager);
+    const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    const auto area = display != nullptr ? display->userArea : juce::Rectangle<int> (1440, 900);
+    content->setSize (juce::jmin (1240, area.getWidth() - 40), juce::jmin (800, area.getHeight() - 80));
+    browser = content;
 
     juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (browser);
+    o.content.setOwned (content);
     o.dialogTitle = TRANS ("Aggiungi effetto o plug-in");
     o.dialogBackgroundColour = panel;
     o.componentToCentreAround = centreAround;
@@ -244,6 +274,11 @@ void PluginHost::pickAndAdd (std::shared_ptr<TrackLive> live, juce::Component* c
     o.useNativeTitleBar = true;
     o.resizable = true;
     o.launchAsync();
+}
+
+void PluginHost::stopPreview()
+{
+    if (auto* b = dynamic_cast<PluginBrowser*> (browser.getComponent())) b->stopListening();
 }
 
 void PluginHost::removeSlot (TrackLive& live, int index)

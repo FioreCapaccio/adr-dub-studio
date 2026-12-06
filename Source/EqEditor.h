@@ -70,6 +70,7 @@ public:
         : juce::DocumentWindow (title, theme::bg, juce::DocumentWindow::closeButton | juce::DocumentWindow::minimiseButton), onClose (std::move (closeCallback))
     {
         setUsingNativeTitleBar (true);
+        setAlwaysOnTop (true);
         setResizable (false, false);
     }
     void closeButtonPressed() override { if (onClose) onClose(); }

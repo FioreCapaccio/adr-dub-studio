@@ -167,6 +167,7 @@ struct InsertSlot
     juce::String error;                      // non vuoto se il plug-in non si e' potuto caricare
     std::atomic<bool> bypass { false };
     std::atomic<bool> ready { false };       // il plug-in e' istanziato e preparato: si puo' chiamare processBlock
+    std::unique_ptr<juce::AudioProcessorListener> watch;   // segnala le modifiche dell'utente (prima di plugin: si distrugge dopo)
     std::unique_ptr<juce::AudioProcessor> plugin;   // un AudioPluginInstance (VST3) oppure, nei test, un processore qualsiasi
 };
 

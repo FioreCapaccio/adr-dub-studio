@@ -300,6 +300,7 @@ public:
           session (std::move (s)), closed (std::move (onClosed))
     {
         setUsingNativeTitleBar (true);
+        setAlwaysOnTop (true);
         auto* editor = session->hasEditor() ? session->createEditor() : nullptr;
         if (editor == nullptr) editor = new GenericAudioProcessorEditor (session->plugin());
         // Applica: prima si distrugge l'editor (i suoi timer leggono il plug-in e vanno in crash se il render lo cambia sotto di loro),

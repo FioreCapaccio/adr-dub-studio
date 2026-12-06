@@ -620,7 +620,8 @@ public:
             const bool lit = s.isEnabled() && a >= lo - 0.001f && a <= hi + 0.001f && (centered ? true : a <= angle + 0.001f);
             const float r1 = R - (major ? 5.0f : 3.0f), r2 = R;
             const float sa = std::sin (a), ca = -std::cos (a);   // 0 rad = in alto
-            g.setColour (lit ? blue : (major ? tickCol : tickCol.withAlpha (0.55f)));
+            const juce::Colour litCol = s.getProperties().contains ("accent") ? juce::Colour ((juce::uint32) (juce::int64) s.getProperties()["accent"]) : blue;
+            g.setColour (lit ? litCol : (major ? tickCol : tickCol.withAlpha (0.55f)));
             g.drawLine (centre.x + r1 * sa, centre.y + r1 * ca, centre.x + r2 * sa, centre.y + r2 * ca, major ? 1.6f : 1.0f);
         }
 

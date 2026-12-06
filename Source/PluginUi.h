@@ -1,17 +1,20 @@
 #pragma once
 
 #include "BuiltinFx.h"
+#include "FxGraph.h"
+#include "FxPreview.h"
 #include "Theme.h"
 
 namespace fc
 {
-/** Editor degli effetti integrati: intestazione con bypass, gruppi di manopole con valore e nome, misuratori di riduzione
-    e, per il filtro, la curva di risposta. Le manopole sono collegate ai parametri (gesti e automazione compresi). */
+/** Editor degli effetti integrati: intestazione con bypass, lo schermo grafico (FxGraph), gruppi di manopole con valore e nome
+    e misuratori di riduzione. Le manopole sono collegate ai parametri (gesti e automazione compresi). */
 class BuiltinEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     BuiltinEditor (BuiltinFx&, std::atomic<bool>& bypass, std::function<void()> onBypassChanged);
     ~BuiltinEditor() override;
+    FxGraph& getGraph() noexcept { return *graph; }
 
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
@@ -34,14 +37,18 @@ private:
     };
 
     void timerCallback() override;
-    void paintCurve (juce::Graphics&, juce::Rectangle<float>);
 
     BuiltinFx& fx;
     std::atomic<bool>& bypass;
     std::function<void()> bypassChanged;
     juce::TextButton bypassButton { TRANS ("BYPASS") };
     std::vector<std::unique_ptr<Panel>> panels;
-    juce::Rectangle<int> headerArea, curveArea;
+    juce::Rectangle<int> headerArea;
+    std::unique_ptr<FxGraph> graph;
+    juce::OwnedArray<juce::TextButton> presetButtons;
+    std::unique_ptr<juce::TextButton> learnButton;   // solo per la riduzione del rumore
+    juce::Label learnStatus;
+    void updateLearn();
     std::array<float, 3> shownMeter {};
     float shownMeterHold[3] = { 0, 0, 0 };
 };
@@ -52,12 +59,19 @@ class PluginBrowser : public juce::Component, private juce::ListBoxModel
 public:
     struct Callbacks
     {
-        std::function<void (BuiltinFx::Kind)> builtin;
+        std::function<void (BuiltinFx::Kind, juce::String stateB64)> builtin;   // con le regolazioni fatte nell'anteprima
+        std::function<bool()> beforeListen;   // ferma il trasporto; false = ora non si puo' ascoltare
         std::function<void (juce::File)> vst3;
         std::function<void()> browse;   // "Sfoglia...": scegliere un .vst3 da una cartella qualsiasi
     };
 
-    PluginBrowser (juce::Array<juce::File> vst3Files, Callbacks);
+    PluginBrowser (juce::Array<juce::File> vst3Files, Callbacks, PreviewSource = {}, juce::AudioDeviceManager* = nullptr);
+    ~PluginBrowser() override;
+    void stopListening();
+    /** Per la prova: seleziona un effetto integrato, quello in anteprima, e il tasto Aggiungi. */
+    void select (BuiltinFx::Kind);
+    BuiltinFx* previewed() const noexcept { return previewFx.get(); }
+    void addSelected() { choose (list.getSelectedRow()); }
     void resized() override;
     void paint (juce::Graphics&) override;
 
@@ -92,5 +106,20 @@ private:
     juce::ListBox list { {}, this };
     juce::TextButton tabs[3] { juce::TextButton (TRANS ("Tutti")), juce::TextButton (TRANS ("Integrati")), juce::TextButton (TRANS ("VST3")) };
     juce::TextButton addButton { TRANS ("Aggiungi") }, cancelButton { TRANS ("Annulla") }, browseButton { TRANS ("Sfoglia...") };
+
+    // anteprima a destra: l'editor vero dell'effetto (grafico, preset, manopole, BYPASS per confrontare) e l'ascolto sul clip
+    void showPreview (int row);
+    void listen();
+    void placePreview();
+    PreviewSource source;
+    juce::AudioDeviceManager* devices = nullptr;
+    std::unique_ptr<BuiltinFx> previewFx;
+    std::unique_ptr<BuiltinEditor> previewEditor;   // dopo previewFx: si distrugge prima
+    std::atomic<bool> previewBypass { false };
+    FxPreviewPlayer player;
+    bool listening = false;
+    juce::TextButton listenButton { TRANS ("ASCOLTA") };
+    juce::Label listenInfo;
+    juce::Rectangle<int> previewArea;
 };
 } // namespace fc

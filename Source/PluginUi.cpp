@@ -8,7 +8,7 @@ namespace
 {
 juce::Colour kindColour (BuiltinFx::Kind k)
 {
-    static const int idx[BuiltinFx::numKinds] = { 4, 1, 3, 5, 6, 2, 0, 7 };   // dalla palette delle tracce
+    static const int idx[BuiltinFx::numKinds] = { 4, 1, 3, 5, 6, 2, 0, 7, 6, 1, 3, 4, 2 };   // dalla palette delle tracce
     return trackPalette[idx[k]];
 }
 } // namespace
@@ -19,7 +19,7 @@ BuiltinEditor::BuiltinEditor (BuiltinFx& f, std::atomic<bool>& byp, std::functio
 {
     constexpr int cellW = 84, sliderH = 90, nameH = 16, pad = 12, titleH = 24, gap = 10, margin = 14, headerH = 60;
     const bool wide = fx.getKind() == BuiltinFx::Multiband;
-    const int maxRowW = wide ? 880 : 520;
+    const int maxRowW = wide ? 970 : fx.getKind() == BuiltinFx::Compressor ? 640 : 520;
 
     bypassButton.setClickingTogglesState (true);
     bypassButton.setToggleState (bypass.load(), juce::dontSendNotification);
@@ -33,28 +33,88 @@ BuiltinEditor::BuiltinEditor (BuiltinFx& f, std::atomic<bool>& byp, std::functio
     };
     addAndMakeVisible (bypassButton);
 
-    int x = margin, y = headerH + margin, rowH = 0, widest = 0;
-    if (fx.getKind() == BuiltinFx::Filter)
-    {
-        curveArea = { margin, y, 1, 130 };   // la larghezza si completa sotto
-        y += curveArea.getHeight() + gap;
-    }
+    graph = std::make_unique<FxGraph> (fx, kindColour (fx.getKind()));
+    addAndMakeVisible (*graph);
 
+    // righe di pannelli, poi ognuna allargata alla larghezza dello schermo
+    const int h = titleH + nameH + sliderH + pad + 6;
+    auto widthOf = [&] (const BuiltinFx::Group& g) { return pad * 2 + (int) g.knobs.size() * cellW + (g.meter >= 0 ? 30 : 0); };
+    std::vector<std::vector<BuiltinFx::Group>> rows (1);
+    int x = 0, widest = 0;
     for (auto& g : BuiltinFx::layout (fx.getKind()))
     {
-        auto p = std::make_unique<Panel>();
-        p->group = g;
-        const int meterW = g.meter >= 0 ? 30 : 0;
-        const int w = pad * 2 + (int) g.knobs.size() * cellW + meterW;
-        const int h = titleH + nameH + sliderH + pad + 6;
-        if (x > margin && (g.newRow || x + w > maxRowW)) { x = margin; y += rowH + gap; rowH = 0; }
-        p->bounds = { x, y, w, h };
-        if (g.meter >= 0) p->meterBounds = { x + w - pad - 18, y + titleH + nameH + 4, 18, sliderH - 16 };
-        x += w + gap;
-        rowH = juce::jmax (rowH, h);
-        widest = juce::jmax (widest, x - gap);
+        if (x > 0 && (g.newRow || x + gap + widthOf (g) > maxRowW)) { rows.emplace_back(); x = 0; }
+        x += (x > 0 ? gap : 0) + widthOf (g);
+        widest = juce::jmax (widest, x);
+        rows.back().push_back (g);
+    }
+    const int inner = juce::jmax (widest, 640);
+    graph->setBounds (margin, headerH + margin, inner, graph->preferredHeight());
 
-        int cx = p->bounds.getX() + pad;
+    int y = graph->getBottom() + gap;
+
+    if (fx.noiseReducer() != nullptr)   // impara il rumore: tasto e stato
+    {
+        learnButton = std::make_unique<juce::TextButton> (TRANS ("IMPARA IL RUMORE"));
+        learnButton->setColour (juce::TextButton::buttonOnColourId, soloCol.darker (0.35f));
+        learnButton->setBounds (margin, y, 200, 34);
+        learnButton->onClick = [this]
+        {
+            auto& nr = *fx.noiseReducer();
+            if (nr.isLearning()) { nr.stopLearn(); if (bypassChanged) bypassChanged(); }   // il profilo nuovo va salvato col progetto
+            else nr.startLearn();
+            updateLearn();
+        };
+        addAndMakeVisible (*learnButton);
+        learnStatus.setBounds (margin + 212, y, inner - 212, 34);
+        learnStatus.setColour (juce::Label::textColourId, text);
+        learnStatus.setFont (font (12.0f));
+        learnStatus.setMinimumHorizontalScale (0.7f);
+        addAndMakeVisible (learnStatus);
+        updateLearn();
+        y += 34 + gap;
+    }
+
+    // tasti delle impostazioni pronte, in una o due righe
+    const auto presets = BuiltinFx::presets (fx.getKind());
+    const int perRow = presets.size() <= 4 ? juce::jmax (1, (int) presets.size()) : presets.size() == 6 ? 3 : 5;
+    constexpr int presetH = 28, presetGap = 6;
+    const int presetW = (inner - presetGap * (perRow - 1)) / perRow;
+    for (int i = 0; i < (int) presets.size(); ++i)
+    {
+        auto* b = presetButtons.add (new juce::TextButton (presets[(size_t) i].name));
+        b->setColour (juce::TextButton::buttonOnColourId, kindColour (fx.getKind()).darker (0.35f));
+        b->setBounds (margin + (i % perRow) * (presetW + presetGap), y + (i / perRow) * (presetH + presetGap), presetW, presetH);
+        b->onClick = [this, values = presets[(size_t) i].values]
+        {
+            for (auto& v : values)
+                if (auto* p = fx.param (v.first))
+                {
+                    p->beginChangeGesture();
+                    p->setValueNotifyingHost (p->convertTo0to1 (v.second));
+                    p->endChangeGesture();
+                }
+        };
+        addAndMakeVisible (b);
+    }
+    if (! presets.empty()) y += (((int) presets.size() + perRow - 1) / perRow) * (presetH + presetGap) + gap - presetGap;
+    for (auto& row : rows)
+    {
+        int used = gap * ((int) row.size() - 1);
+        for (auto& g : row) used += widthOf (g);
+        const int extra = (inner - used) / (int) row.size();
+        x = margin;
+        for (auto& g : row)
+        {
+            auto p = std::make_unique<Panel>();
+            p->group = g;
+            const int meterW = g.meter >= 0 ? 30 : 0;
+            const int w = widthOf (g) + extra;
+            p->bounds = { x, y, w, h };
+            if (g.meter >= 0) p->meterBounds = { x + w - pad - 18, y + titleH + nameH + 4, 18, sliderH - 16 };
+            x += w + gap;
+
+        int cx = p->bounds.getX() + (p->bounds.getWidth() - meterW - (int) g.knobs.size() * cellW) / 2;
         for (auto& k : g.knobs)
         {
             auto* param = fx.param (k.id);
@@ -94,6 +154,7 @@ BuiltinEditor::BuiltinEditor (BuiltinFx& f, std::atomic<bool>& byp, std::functio
                 if (range.start < 0.0f && range.end > 0.0f) s->getProperties().set ("centered", true);   // arco dal centro: guadagni e uscite
                 s->getProperties().set ("ticks", 9);
                 s->getProperties().set ("majorEvery", 4);
+                s->getProperties().set ("accent", (juce::int64) kindColour (fx.getKind()).getARGB());
                 s->setBounds (cx, p->bounds.getY() + titleH + nameH, cellW, sliderH);
                 c->sliderAttach = std::make_unique<juce::SliderParameterAttachment> (*param, *s);
                 s->textFromValueFunction = [param] (double v) { return param->getText (param->convertTo0to1 ((float) v), 0) + param->getLabel(); };   // valore con unita'
@@ -106,12 +167,13 @@ BuiltinEditor::BuiltinEditor (BuiltinFx& f, std::atomic<bool>& byp, std::functio
             p->controls.push_back (std::move (c));
         }
         panels.push_back (std::move (p));
+        }
+        y += h + gap;
     }
 
-    if (fx.getKind() == BuiltinFx::Filter) curveArea.setWidth (juce::jmax (widest, 500));
-    const int width = juce::jmax (widest, curveArea.getWidth()) + margin * 2;
+    const int width = inner + margin * 2;
     headerArea = { 0, 0, width, headerH };
-    setSize (width, y + rowH + margin);
+    setSize (width, y - gap + margin);
     setResizable (false, false);
     startTimerHz (30);
 }
@@ -125,22 +187,42 @@ void BuiltinEditor::resized()
 
 void BuiltinEditor::timerCallback()
 {
-    bool changed = false;
     for (auto& p : panels)
         if (p->group.meter >= 0)
         {
             const float v = fx.meterDb (p->group.meter);
             auto& shown = shownMeter[(size_t) p->group.meter];
             const float next = v > shown ? v : juce::jmax (v, shown - 0.9f);   // sale subito, scende piano
-            if (std::abs (next - shown) > 0.05f) { shown = next; repaint (p->meterBounds.expanded (6, 16)); changed = true; }
+            if (std::abs (next - shown) > 0.05f) { shown = next; repaint (p->meterBounds.expanded (6, 16)); }
         }
-    if (! curveArea.isEmpty()) repaint (curveArea);
-    juce::ignoreUnused (changed);
+    const auto presets = BuiltinFx::presets (fx.getKind());   // acceso il preset che coincide con i valori
+    for (int i = 0; i < presetButtons.size(); ++i)
+    {
+        bool same = true;
+        for (auto& v : presets[(size_t) i].values)
+            if (auto* p = fx.param (v.first)) same = same && std::abs (p->convertFrom0to1 (p->getValue()) - v.second) < 0.05f;
+        presetButtons[i]->setToggleState (same, juce::dontSendNotification);
+    }
+    if (learnButton != nullptr) updateLearn();
+    graph->refresh();
+}
+
+void BuiltinEditor::updateLearn()
+{
+    const auto& nr = *fx.noiseReducer();
+    const bool on = nr.isLearning();
+    const auto secs = juce::String (nr.learnedSeconds(), 1) + " s";
+    learnButton->setToggleState (on, juce::dontSendNotification);
+    learnButton->setButtonText (on ? TRANS ("FERMA") : TRANS ("IMPARA IL RUMORE"));
+    learnStatus.setText (on ? TRANS ("Sto ascoltando il rumore: ") + secs
+                         : nr.learnedSeconds() > 0.0 ? TRANS ("Rumore imparato da ") + secs
+                         : TRANS ("Premi il tasto mentre suona un tratto senza voce, poi premilo di nuovo."), juce::dontSendNotification);
 }
 
 void BuiltinEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (panel);
+    g.setGradientFill (juce::ColourGradient (panel.brighter (0.06f), 0.0f, 0.0f, panel.darker (0.25f), 0.0f, (float) getHeight(), false));
+    g.fillAll();
 
     // intestazione
     g.setGradientFill (juce::ColourGradient (panelHi, 0.0f, 0.0f, panelTop, 0.0f, (float) headerArea.getHeight(), false));
@@ -161,15 +243,18 @@ void BuiltinEditor::paint (juce::Graphics& g)
     g.setFont (font (11.5f));
     g.drawText (BuiltinFx::kindHelp (fx.getKind()), 62, 32, getWidth() - 62 - 120, 18, juce::Justification::centredLeft, true);
 
-    if (! curveArea.isEmpty()) paintCurve (g, curveArea.toFloat());
-
     for (auto& p : panels)
     {
         auto b = p->bounds.toFloat();
-        g.setColour (panelTop);
-        g.fillRoundedRectangle (b, 8.0f);
+        juce::Path shape;
+        shape.addRoundedRectangle (b, 8.0f);
+        juce::DropShadow (juce::Colours::black.withAlpha (0.45f), 9, { 0, 4 }).drawForPath (g, shape);   // pannello in rilievo
+        g.setGradientFill (juce::ColourGradient (panelHi, 0.0f, b.getY(), panelTop.darker (0.15f), 0.0f, b.getBottom(), false));
+        g.fillPath (shape);
         g.setColour (border);
         g.drawRoundedRectangle (b.reduced (0.5f), 8.0f, 1.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.12f));
+        g.drawLine (b.getX() + 8.0f, b.getY() + 1.5f, b.getRight() - 8.0f, b.getY() + 1.5f, 1.0f);
         g.setColour (colour.withAlpha (0.85f));
         g.fillRoundedRectangle (b.getX() + 12.0f, b.getY() + 10.0f, 3.0f, 11.0f, 1.5f);
         drawCaption (g, p->group.title, { p->bounds.getX() + 20, p->bounds.getY() + 6, p->bounds.getWidth() - 30, 18 });
@@ -216,52 +301,9 @@ void BuiltinEditor::paintOverChildren (juce::Graphics& g)
     g.drawText (TRANS ("EFFETTO ESCLUSO"), pill.toNearestInt(), juce::Justification::centred);
 }
 
-void BuiltinEditor::paintCurve (juce::Graphics& g, juce::Rectangle<float> r)
-{
-    g.setColour (bg);
-    g.fillRoundedRectangle (r, 8.0f);
-    g.setColour (border);
-    g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 1.0f);
-    auto plot = r.reduced (34.0f, 14.0f);
-    const float f0 = std::log (20.0f), f1 = std::log (20000.0f), dbMin = -36.0f, dbMax = 6.0f;
-    auto xOf = [&] (float hz) { return plot.getX() + plot.getWidth() * (std::log (hz) - f0) / (f1 - f0); };
-    auto yOf = [&] (float db) { return plot.getY() + plot.getHeight() * (dbMax - juce::jlimit (dbMin, dbMax, db)) / (dbMax - dbMin); };
-
-    g.setFont (font (9.0f, true));
-    for (float hz : { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f })
-    {
-        g.setColour (grid);
-        g.drawVerticalLine ((int) xOf (hz), plot.getY(), plot.getBottom());
-        g.setColour (dim);
-        g.drawText (hz >= 1000.0f ? juce::String ((int) (hz / 1000.0f)) + "k" : juce::String ((int) hz), (int) xOf (hz) - 15, (int) plot.getBottom() + 1, 30, 11, juce::Justification::centred);
-    }
-    for (float db : { 0.0f, -12.0f, -24.0f })
-    {
-        g.setColour (db == 0.0f ? border.brighter (0.2f) : grid);
-        g.drawHorizontalLine ((int) yOf (db), plot.getX(), plot.getRight());
-        g.setColour (dim);
-        g.drawText (juce::String ((int) db), (int) r.getX() + 4, (int) yOf (db) - 6, 26, 12, juce::Justification::centredRight);
-    }
-
-    juce::Path path;
-    for (int i = 0; i <= 200; ++i)
-    {
-        const float hz = std::exp (f0 + (f1 - f0) * (float) i / 200.0f);
-        const float px = plot.getX() + plot.getWidth() * (float) i / 200.0f, py = yOf (fx.filterResponseDb (hz));
-        if (i == 0) path.startNewSubPath (px, py); else path.lineTo (px, py);
-    }
-    juce::Path fill (path);
-    fill.lineTo (plot.getRight(), plot.getBottom());
-    fill.lineTo (plot.getX(), plot.getBottom());
-    fill.closeSubPath();
-    g.setColour (kindColour (fx.getKind()).withAlpha (0.18f));
-    g.fillPath (fill);
-    g.setColour (kindColour (fx.getKind()));
-    g.strokePath (path, juce::PathStrokeType (2.0f));
-}
-
 //==============================================================================
-PluginBrowser::PluginBrowser (juce::Array<juce::File> vst3Files, Callbacks callbacks) : cb (std::move (callbacks))
+PluginBrowser::PluginBrowser (juce::Array<juce::File> vst3Files, Callbacks callbacks, PreviewSource preview, juce::AudioDeviceManager* dm)
+    : cb (std::move (callbacks)), source (std::move (preview)), devices (dm)
 {
     for (int k = 0; k < BuiltinFx::numKinds; ++k)
     {
@@ -332,6 +374,14 @@ PluginBrowser::PluginBrowser (juce::Array<juce::File> vst3Files, Callbacks callb
     addAndMakeVisible (cancelButton);
     addAndMakeVisible (browseButton);
 
+    listenButton.setColour (juce::TextButton::buttonOnColourId, blue);
+    listenButton.onClick = [this] { if (listening) stopListening(); else listen(); };
+    addChildComponent (listenButton);
+    listenInfo.setColour (juce::Label::textColourId, dim);
+    listenInfo.setFont (font (12.0f));
+    listenInfo.setMinimumHorizontalScale (0.7f);
+    addChildComponent (listenInfo);
+
     applyFilter();
     juce::Component::SafePointer<PluginBrowser> safe (this);
     juce::Timer::callAfterDelay (150, [safe] { if (safe != nullptr) safe->search.grabKeyboardFocus(); });   // la finestra deve essere gia' attiva
@@ -366,6 +416,7 @@ void PluginBrowser::applyFilter()
     lastRow = -1;
     for (int i = 0; i < (int) shown.size(); ++i)
         if (! shown[(size_t) i].header) { list.selectRow (i); break; }
+    showPreview (list.getSelectedRow());   // se la riga scelta ha lo stesso numero di prima la lista non avvisa
     repaint();
 }
 
@@ -381,6 +432,76 @@ void PluginBrowser::selectedRowsChanged (int row)
         return;
     }
     lastRow = row;
+    showPreview (row);
+}
+
+void PluginBrowser::select (BuiltinFx::Kind k)
+{
+    for (int i = 0; i < (int) shown.size(); ++i)
+        if (! shown[(size_t) i].header && shown[(size_t) i].builtin && shown[(size_t) i].kind == k) list.selectRow (i);
+    showPreview (list.getSelectedRow());
+}
+
+void PluginBrowser::showPreview (int row)
+{
+    const bool builtin = juce::isPositiveAndBelow (row, (int) shown.size()) && ! shown[(size_t) row].header && shown[(size_t) row].builtin;
+    if (builtin && previewFx != nullptr && previewFx->getKind() == shown[(size_t) row].kind) return;
+
+    const bool was = listening;
+    stopListening();
+    previewEditor.reset();
+    previewFx.reset();
+    previewBypass = false;
+    if (builtin)
+    {
+        const double rate = devices != nullptr && devices->getCurrentAudioDevice() != nullptr ? devices->getCurrentAudioDevice()->getCurrentSampleRate() : 48000.0;
+        previewFx = std::make_unique<BuiltinFx> (shown[(size_t) row].kind);
+        previewFx->setRateAndBufferSizeDetails (rate, FxPreviewPlayer::kBlock);
+        previewFx->prepareToPlay (rate, FxPreviewPlayer::kBlock);
+        previewEditor = std::make_unique<BuiltinEditor> (*previewFx, previewBypass, std::function<void()>());
+        addAndMakeVisible (*previewEditor);
+    }
+    listenButton.setVisible (builtin);
+    listenInfo.setVisible (builtin);
+    listenButton.setEnabled (! source.isEmpty());
+    listenInfo.setText (source.isEmpty() ? TRANS ("Per ascoltare seleziona un clip, poi riapri questo elenco.")
+                                         : TRANS ("Sul clip: ") + source.name + "  -  " + TRANS ("BYPASS per sentire l'originale"), juce::dontSendNotification);
+    placePreview();
+    repaint();
+    if (was && builtin) listen();   // scorrendo l'elenco si continua a sentire
+}
+
+void PluginBrowser::listen()
+{
+    if (previewFx == nullptr || source.isEmpty() || devices == nullptr || (cb.beforeListen && ! cb.beforeListen())) return;
+    learnFromQuietest (*previewFx, source.audio);
+    player.set (previewFx.get(), &source.audio, &previewBypass);
+    devices->addAudioCallback (&player);
+    listening = true;
+    listenButton.setButtonText (TRANS ("FERMA ASCOLTO"));
+    listenButton.setToggleState (true, juce::dontSendNotification);
+}
+
+void PluginBrowser::stopListening()
+{
+    if (! listening) return;
+    devices->removeAudioCallback (&player);   // al ritorno il thread audio non lo usa piu'
+    listening = false;
+    listenButton.setButtonText (TRANS ("ASCOLTA"));
+    listenButton.setToggleState (false, juce::dontSendNotification);
+}
+
+PluginBrowser::~PluginBrowser() { stopListening(); }
+
+void PluginBrowser::placePreview()
+{
+    if (previewEditor == nullptr || previewArea.isEmpty()) return;
+    // l'editor intero, rimpicciolito quanto serve per stare nel riquadro
+    const float w = (float) previewEditor->getWidth(), h = (float) previewEditor->getHeight();
+    const float scale = juce::jmin (1.0f, (float) previewArea.getWidth() / w, (float) previewArea.getHeight() / h);
+    previewEditor->setTopLeftPosition (0, 0);
+    previewEditor->setTransform (juce::AffineTransform::scale (scale).translated ((float) previewArea.getX() + ((float) previewArea.getWidth() - w * scale) * 0.5f,
+                                                                                  (float) previewArea.getY()));
 }
 
 void PluginBrowser::choose (int row)
@@ -388,8 +509,16 @@ void PluginBrowser::choose (int row)
     if (! juce::isPositiveAndBelow (row, (int) shown.size()) || shown[(size_t) row].header) return;
     const auto e = shown[(size_t) row];
     auto callbacks = cb;
+    juce::String state;
+    if (e.builtin && previewFx != nullptr && previewFx->getKind() == e.kind)
+    {
+        juce::MemoryBlock mb;
+        previewFx->getStateInformation (mb);
+        state = mb.toBase64Encoding();
+    }
+    stopListening();
     closeDialog();
-    if (e.builtin) { if (callbacks.builtin) callbacks.builtin (e.kind); }
+    if (e.builtin) { if (callbacks.builtin) callbacks.builtin (e.kind, state); }
     else if (callbacks.vst3) callbacks.vst3 (e.file);
 }
 
@@ -443,6 +572,12 @@ void PluginBrowser::paintListBoxItem (int row, juce::Graphics& g, int w, int h, 
 void PluginBrowser::paint (juce::Graphics& g)
 {
     g.fillAll (panel);
+    if (previewEditor == nullptr)
+    {
+        g.setColour (dim);
+        g.setFont (font (13.0f));
+        g.drawFittedText (TRANS ("L'anteprima con ascolto c'e' per gli effetti integrati."), previewArea.reduced (30), juce::Justification::centred, 3);
+    }
     bool any = false;
     for (auto& e : shown) any = any || ! e.header;
     if (any) return;
@@ -456,18 +591,30 @@ void PluginBrowser::paint (juce::Graphics& g)
 void PluginBrowser::resized()
 {
     auto r = getLocalBounds().reduced (16);
+    auto bottom = r.removeFromBottom (36);
+    r.removeFromBottom (10);
+    browseButton.setBounds (bottom.removeFromLeft (110));
+    addButton.setBounds (bottom.removeFromRight (120));
+    bottom.removeFromRight (8);
+    cancelButton.setBounds (bottom.removeFromRight (100));
+
+    auto right = r;
+    r = right.removeFromLeft (juce::jmin (380, r.getWidth() * 2 / 5));
+    right.removeFromLeft (14);
+    auto head = right.removeFromTop (34);
+    listenButton.setBounds (head.removeFromLeft (150));
+    head.removeFromLeft (10);
+    listenInfo.setBounds (head);
+    right.removeFromTop (10);
+    previewArea = right;
+    placePreview();
+
     search.setBounds (r.removeFromTop (34));
     r.removeFromTop (10);
     auto tabRow = r.removeFromTop (28);
     const int tw = 86;
     for (int i = 0; i < 3; ++i) tabs[i].setBounds (tabRow.removeFromLeft (tw));
     r.removeFromTop (10);
-    auto bottom = r.removeFromBottom (36);
-    r.removeFromBottom (10);
     list.setBounds (r);
-    browseButton.setBounds (bottom.removeFromLeft (110));
-    addButton.setBounds (bottom.removeFromRight (120));
-    bottom.removeFromRight (8);
-    cancelButton.setBounds (bottom.removeFromRight (100));
 }
 } // namespace fc

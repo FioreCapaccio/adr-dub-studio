@@ -219,6 +219,11 @@ MainComponent::MainComponent()
     project->isPlayingFn = [this] { return engine.isPlaying(); };
     project->positionFn = [this] { return engine.getPosition(); };
     pluginHost->onChanged = [this] { project->liveChanged(); adviseBuffer (false); };
+    pluginHost->onEdited = [this] { project->liveChanged(); };
+    pluginHost->previewSource = [this] (const TrackLive& live)
+    {
+        return makePreviewSource (project->getSession(), &live, project->selection, project->selectedTrackId, engine.getPosition(), engine.getSampleRate());
+    };
     pluginHost->onError = [this] (const juce::String& m) { showError (m); };
     project->newSession (false);   // si parte senza tracce: si creano o si importano
 

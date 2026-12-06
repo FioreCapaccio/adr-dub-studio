@@ -10,6 +10,8 @@
 #include "TimeStretch.h"
 #include "ExportEngine.h"
 #include "BuiltinFx.h"
+#include "PluginUi.h"
+#include "SpectrumView.h"
 #include "DubWorkflow.h"
 #include "CueSheet.h"
 #include "AudioAlign.h"
@@ -5048,6 +5050,397 @@ private:
             expect (called && chain != nullptr && chain->slots.size() == 1 && chain->slots[0]->ready.load() && chain->slots[0]->name == "Gate / Expander",
                     "host: effetto integrato inserito nella catena e pronto");
         }
+
+        // pitch voce: una vocale sintetica (impulsi in una risonanza a 900 Hz) deve cambiare tono lasciando la risonanza dov'e'
+        {
+            std::vector<float> vowel ((size_t) (sr * 2.0));
+            const double w = juce::MathConstants<double>::twoPi * 900.0 / sr, radius = 0.985;
+            double y1 = 0.0, y2 = 0.0;
+            for (size_t i = 0; i < vowel.size(); ++i)
+            {
+                const double y = (i % (size_t) (sr / 100.0) == 0 ? 1.0 : 0.0) + 2.0 * radius * std::cos (w) * y1 - radius * radius * y2;
+                y2 = y1; y1 = y;
+                vowel[i] = (float) (0.2 * y);
+            }
+            auto toneOf = [&] (const juce::AudioBuffer<float>& o)
+            {
+                std::vector<float> x (fc::gender::kYinSpan);
+                for (int k = 0; k < fc::gender::kYinSpan; ++k)
+                    x[(size_t) k] = (o.getSample (0, 48000 + 3 * k) + o.getSample (0, 48001 + 3 * k) + o.getSample (0, 48002 + 3 * k)) / 3.0f;
+                return fc::gender::yinPitch16k (x.data());
+            };
+            auto peakHzOf = [&] (const juce::AudioBuffer<float>& o)
+            {
+                std::vector<float> bins;
+                fc::SpectrumView::magnitudesDb (o.getReadPointer (0, 48000), bins);
+                return (float) (std::max_element (bins.begin() + 5, bins.end()) - bins.begin()) * (float) sr / (float) fc::SpectrumView::kSize;
+            };
+            juce::AudioBuffer<float> o;
+            for (const float semi : { 7.0f, -7.0f, 12.0f })
+            {
+                auto fx = make (FX::Pitch, { { "semi", semi } });
+                run (*fx, vowel, o);
+                const float want = 100.0f * std::pow (2.0f, semi / 12.0f), got = toneOf (o), res = peakHzOf (o);
+                const float rms = o.getRMSLevel (0, 48000, 24000);
+                expect (std::abs (got / want - 1.0f) < 0.03f, "pitch " + juce::String (semi, 0) + " st: tono " + juce::String (got, 1) + " Hz (atteso " + juce::String (want, 1) + ")");
+                expect (res > 750.0f && res < 1060.0f, "pitch " + juce::String (semi, 0) + " st: la risonanza resta (" + juce::String (res, 0) + " Hz)");
+                expect (rms > 0.02f && rms < 0.5f, "pitch " + juce::String (semi, 0) + " st: livello plausibile (rms " + juce::String (rms, 3) + ")");
+            }
+            { auto fx = make (FX::Pitch, { { "formant", 6.0f } });
+              run (*fx, vowel, o);
+              const float res = peakHzOf (o);
+              expect (res > 1150.0f && res < 1400.0f && std::abs (toneOf (o) / 100.0f - 1.0f) < 0.03f,
+                      "pitch: il timbro sposta la risonanza (" + juce::String (res, 0) + " Hz) senza cambiare il tono"); }
+            { auto fx = make (FX::Pitch, {});
+              run (*fx, vowel, o);
+              const int lat = fx->getLatencySamples();
+              float diff = 0.0f;
+              for (int i = lat; i < (int) vowel.size(); ++i) diff = juce::jmax (diff, std::abs (o.getSample (0, i) - vowel[(size_t) (i - lat)]));
+              expect (lat > 2000 && lat < 9000 && diff < 1.0e-6f, "pitch a zero: uscita identica, in ritardo di " + juce::String (lat) + " campioni dichiarati"); }
+        }
+
+        // compressore: rapporto, ginocchio, recupero
+        {
+            auto amp = [] (const juce::AudioBuffer<float>& b) { return b.getMagnitude (0, 36000, 12000); };
+            juce::AudioBuffer<float> o;
+            auto fx = make (FX::Compressor, { { "thr", -20.0f }, { "ratio", 4.0f }, { "knee", 0.0f } });
+            run (*fx, sine (1000.0, 0.5f, 48000), o);
+            const float db = juce::Decibels::gainToDecibels (amp (o));
+            expect (std::abs (db + 16.5f) < 1.0f && std::abs (fx->meterDb (0) - 10.5f) < 1.0f,
+                    "compressore 4:1: -6 dB diventano " + juce::String (db, 1) + " dB (attesi -16.5), riduzione " + juce::String (fx->meterDb (0), 1));
+            auto quiet = make (FX::Compressor, { { "thr", -20.0f }, { "ratio", 4.0f }, { "knee", 0.0f }, { "makeup", 6.0f } });
+            run (*quiet, sine (1000.0, 0.05f, 48000), o);
+            expect (std::abs (juce::Decibels::gainToDecibels (amp (o)) - (juce::Decibels::gainToDecibels (0.05f) + 6.0f)) < 0.2f, "compressore: sotto soglia solo il recupero");
+            expect (std::abs (FX::compReductionDb (-20.0f, -20.0f, 4.0f, 12.0f) - 1.125f) < 0.01f && FX::compReductionDb (-26.1f, -20.0f, 4.0f, 12.0f) == 0.0f
+                        && std::abs (FX::compReductionDb (-14.0f, -20.0f, 4.0f, 12.0f) - 4.5f) < 0.01f, "compressore: ginocchio morbido continuo");
+        }
+        // voci ambientate: il telefono tiene i medi, toglie bassi e alti; niente fruscio sul silenzio; ogni preset produce audio finito
+        {
+            juce::AudioBuffer<float> o;
+            auto level = [&] (double hz) { auto fx = make (FX::Scene, { { "noise", 0.0f }, { "drive", 0.0f } }); run (*fx, sine (hz, 0.2f, 48000), o); return o.getRMSLevel (0, 24000, 24000) / (0.2f / std::sqrt (2.0f)); };
+            const float low = (float) level (100.0), mid = (float) level (1000.0), high = (float) level (9000.0);
+            expect (low < 0.05f && high < 0.1f && mid > 0.6f, "telefono: 100 Hz " + juce::String (low, 3) + ", 1 kHz " + juce::String (mid, 2) + ", 9 kHz " + juce::String (high, 3));
+            { auto fx = make (FX::Scene, { { "noise", 100.0f } });
+              run (*fx, std::vector<float> (48000, 0.0f), o);
+              expect (o.getMagnitude (0, 48000) < 1.0e-6f, "voci ambientate: nessun fruscio dove non c'e' voce"); }
+            { auto fx = make (FX::Scene, { { "noise", 100.0f } });
+              run (*fx, sine (1000.0, 0.2f, 48000), o);
+              juce::AudioBuffer<float> again;
+              fx->reset();
+              run (*fx, sine (1000.0, 0.2f, 48000), again);
+              float diff = 0.0f;
+              for (int i = 0; i < 48000; ++i) diff = juce::jmax (diff, std::abs (o.getSample (0, i) - again.getSample (0, i)));
+              expect (diff < 1.0e-6f, "voci ambientate: il fruscio e' lo stesso a ogni passata (export ripetibile)"); }
+            juce::StringArray bad;
+            for (auto kind : { FX::Scene, FX::Compressor })
+                for (auto& pr : FX::presets (kind))
+                {
+                    auto fx = make (kind, {});
+                    for (auto& v : pr.values)
+                    {
+                        auto* p = fx->param (v.first);
+                        if (p == nullptr || v.second < p->getNormalisableRange().start || v.second > p->getNormalisableRange().end) { bad.add (pr.name + " " + v.first); continue; }
+                        p->setValueNotifyingHost (p->convertTo0to1 (v.second));
+                    }
+                    run (*fx, sine (1000.0, 0.5f, 24000), o);
+                    const float peak = o.getMagnitude (0, 24000);
+                    if (! std::isfinite (peak) || peak < 0.02f || peak > 1.5f) bad.add (pr.name + " picco " + juce::String (peak, 2));
+                }
+            expect (bad.isEmpty(), "preset di voci ambientate e compressore: valori validi e livelli plausibili (" + bad.joinIntoString (", ") + ")");
+        }
+
+        // EQ a curva libera: piatto non cambia nulla; un punto alzato amplifica la sua frequenza e non le lontane
+        {
+            juce::AudioBuffer<float> o;
+            const auto tone = sine (1000.0, 0.2f, 48000);
+            auto fx = make (FX::CurveEq, {});
+            run (*fx, tone, o);
+            const int lat = fx->getLatencySamples();
+            float diff = 0.0f;
+            for (int i = lat; i < 48000; ++i) diff = juce::jmax (diff, std::abs (o.getSample (0, i) - tone[(size_t) (i - lat)]));
+            expect (lat == 2048 && diff < 1.0e-4f, "EQ curva piatta: uscita uguale all'ingresso, ritardo " + juce::String (lat) + " (scarto " + juce::String (diff, 6) + ")");
+            auto gainAt = [&] (double hz)
+            {
+                auto e = make (FX::CurveEq, { { "g16", 12.0f }, { "g17", 12.0f }, { "g18", 12.0f } });
+                run (*e, sine (hz, 0.1f, 48000), o);
+                return juce::Decibels::gainToDecibels (o.getRMSLevel (0, 24000, 24000) / (0.1f / std::sqrt (2.0f)));
+            };
+            const float at = gainAt (FX::bandHz (17)), far = gainAt (100.0);
+            expect (std::abs (at - 12.0f) < 0.5f && std::abs (far) < 0.2f, "EQ curva: +" + juce::String (at, 1) + " dB sul punto alzato, " + juce::String (far, 2) + " dB a 100 Hz");
+        }
+        // riduzione del rumore: senza profilo non tocca nulla; imparato il fruscio lo abbassa e lascia il tono
+        {
+            juce::Random rnd (11);
+            std::vector<float> hiss (96000), mixed (96000);
+            for (auto& v : hiss) v = 0.01f * (rnd.nextFloat() * 2.0f - 1.0f);
+            for (size_t i = 0; i < mixed.size(); ++i) mixed[i] = hiss[i] + (i > 48000 ? 0.25f * (float) std::sin (juce::MathConstants<double>::twoPi * 1000.0 * (double) i / sr) : 0.0f);
+            juce::AudioBuffer<float> o;
+            auto fx = make (FX::Denoise, {});
+            run (*fx, mixed, o);
+            const int lat = fx->getLatencySamples();
+            float diff = 0.0f;
+            for (int i = lat; i < 96000; ++i) diff = juce::jmax (diff, std::abs (o.getSample (0, i) - mixed[(size_t) (i - lat)]));
+            expect (lat == 2048 && diff < 1.0e-4f, "riduzione rumore senza profilo: audio invariato");
+
+            fx->reset();
+            fx->noiseReducer()->startLearn();
+            run (*fx, std::vector<float> (48000, 0.0f), o);   // trasporto fermo: non conta
+            run (*fx, hiss, o);
+            fx->noiseReducer()->stopLearn();
+            expect (std::abs (fx->noiseReducer()->learnedSeconds() - 2.0) < 0.05, "riduzione rumore: imparati " + juce::String (fx->noiseReducer()->learnedSeconds(), 2) + " s");
+            fx->reset();
+            run (*fx, mixed, o);
+            float energy = 0.0f;
+            for (int i = 12000; i < 42000; ++i) energy += mixed[(size_t) i] * mixed[(size_t) i];
+            const float hissIn = juce::Decibels::gainToDecibels (std::sqrt (energy / 30000.0f));
+            const float hissOut = juce::Decibels::gainToDecibels (o.getRMSLevel (0, 12000 + lat, 30000));
+            float residual = 0.0f;
+            for (int i = 60000; i < 90000; ++i)
+            {
+                const float d = o.getSample (0, i + lat) - 0.25f * (float) std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / sr);
+                residual += d * d;
+            }
+            const float resDb = juce::Decibels::gainToDecibels (std::sqrt (residual / 30000.0f));
+            const float toneDb = juce::Decibels::gainToDecibels (o.getRMSLevel (0, 60000 + lat, 30000));
+            expect (hissIn - hissOut > 14.0f, "riduzione rumore: il fruscio scende di " + juce::String (hissIn - hissOut, 1) + " dB (impostati 18)");
+            expect (std::abs (toneDb - juce::Decibels::gainToDecibels (0.25f / std::sqrt (2.0f))) < 0.5f && hissIn - resDb > 8.0f,
+                    "riduzione rumore: il tono resta (" + juce::String (toneDb, 1) + " dB), disturbo residuo sotto il tono " + juce::String (hissIn - resDb, 1) + " dB piu' basso");
+
+            juce::MemoryBlock state;
+            fx->getStateInformation (state);
+            auto copy = make (FX::Denoise, {});
+            copy->setStateInformation (state.getData(), (int) state.getSize());
+            juce::AudioBuffer<float> o2;
+            fx->reset();
+            run (*fx, mixed, o);
+            run (*copy, mixed, o2);
+            float d2 = 0.0f;
+            for (int i = 0; i < 96000; ++i) d2 = juce::jmax (d2, std::abs (o.getSample (0, i) - o2.getSample (0, i)));
+            expect (d2 < 1.0e-6f, "riduzione rumore: il profilo si salva con il progetto");
+            copy->noiseReducer()->load ("48000;999999;1;abc");
+            expect (copy->noiseReducer()->learnedSeconds() == 0.0, "riduzione rumore: un profilo rovinato viene scartato");
+        }
+        {
+            juce::StringArray bad;
+            juce::AudioBuffer<float> o;
+            for (auto kind : { FX::Denoise, FX::CurveEq })
+                for (auto& pr : FX::presets (kind))
+                    for (auto& v : pr.values)
+                    {
+                        auto fx = std::make_unique<FX> (kind);
+                        auto* p = fx->param (v.first);
+                        if (p == nullptr || v.second < p->getNormalisableRange().start || v.second > p->getNormalisableRange().end) bad.add (pr.name + " " + v.first);
+                    }
+            expect (bad.isEmpty(), "preset di rumore ed EQ: valori validi (" + bad.joinIntoString (", ") + ")");
+        }
+
+        // EQ: un trascinamento veloce disegna anche i punti saltati e non tocca gli altri
+        {
+            fc::theme::StudioLookAndFeel* const before = fc::theme::currentLaf;
+            auto fx = make (FX::CurveEq, {});
+            std::atomic<bool> bypass { false };
+            fc::BuiltinEditor ed (*fx, bypass, {});
+            auto& graph = ed.getGraph();
+            const auto from = graph.handlePos (5), to = graph.handlePos (20);
+            const juce::Point<float> a (from.x, from.y - 40.0f), b (to.x, to.y + 40.0f);
+            auto event = [&] (juce::Point<float> p)
+            {
+                return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys::leftButtonModifier,
+                                         0.5f, 0.0f, 0.0f, 0.0f, 0.0f, &graph, &graph, juce::Time::getCurrentTime(), a, juce::Time::getCurrentTime(), 1, false);
+            };
+            graph.mouseDown (event (a));
+            graph.mouseDrag (event (b));   // un solo salto da un capo all'altro
+            graph.mouseUp (event (b));
+            auto db = [&] (int i) { auto* p = fx->param (FX::bandId (i)); return p->convertFrom0to1 (p->getValue()); };
+            bool falling = true;
+            for (int i = 6; i <= 20; ++i) falling = falling && db (i) <= db (i - 1) + 0.01f;
+            expect (falling && db (5) > 3.0f && db (20) < -3.0f && std::abs (db (12)) < 2.0f && db (2) == 0.0f && db (25) == 0.0f,
+                    "EQ: la curva disegnata segue il mouse (" + juce::String (db (5), 1) + " / " + juce::String (db (12), 1) + " / " + juce::String (db (20), 1) + " dB)");
+            fc::theme::currentLaf = before;
+        }
+
+        // regolare un plug-in segna la sessione come modificata; aggiungerlo con lo stato salvato no
+        {
+            int edits = 0;
+            host.checkEdited();   // azzera
+            const juce::ScopedValueSetter<std::function<void()>> hook (host.onEdited, [&edits] { ++edits; });
+            auto live = std::make_shared<fc::TrackLive>();
+            juce::MemoryBlock mb;
+            make (FX::Filter, { { "hp", 200.0f } })->getStateInformation (mb);
+            host.addBuiltin (live, FX::Filter, {}, mb.toBase64Encoding());
+            auto chain = live->getChain();
+            auto* fx = chain != nullptr && ! chain->slots.empty() ? dynamic_cast<FX*> (chain->slots.front()->plugin.get()) : nullptr;
+            host.checkEdited();
+            const bool loaded = fx != nullptr && std::abs (fx->param ("hp")->convertFrom0to1 (fx->param ("hp")->getValue()) - 200.0f) < 1.0f;
+            expect (loaded && edits == 0, "plug-in: caricarlo con le sue regolazioni non conta come modifica");
+            if (fx != nullptr)
+            {
+                auto* p = fx->param ("hp");
+                p->beginChangeGesture();
+                p->setValueNotifyingHost (0.5f);
+                p->endChangeGesture();
+                host.checkEdited();
+                host.checkEdited();
+            }
+            expect (edits == 1, "plug-in: girare una manopola segna la sessione come modificata");
+        }
+
+        // elenco dei plug-in: clip per l'anteprima, ascolto attraverso l'effetto e regolazioni portate nella traccia
+        {
+            fc::Session s;
+            s.tracks.resize (2);
+            auto asset = std::make_shared<fc::Asset>();
+            asset->name = "voce";
+            asset->audio.setSize (1, (int) sr * 60);
+            for (int i = 0; i < asset->audio.getNumSamples(); ++i)
+                asset->audio.setSample (0, i, (i < (int) sr ? 0.01f : 0.3f) * (float) std::sin (juce::MathConstants<double>::twoPi * 200.0 * i / sr));
+            for (int t = 0; t < 2; ++t)
+            {
+                s.tracks[(size_t) t].id = t + 1;
+                s.tracks[(size_t) t].live = std::make_shared<fc::TrackLive>();
+                fc::Clip c;
+                c.id = 10 + t;
+                c.asset = asset;
+                c.length = asset->audio.getNumSamples();
+                c.gainDb = t == 1 ? -6.0f : 0.0f;
+                c.name = t == 1 ? "due" : "uno";
+                s.tracks[(size_t) t].clips.push_back (c);
+            }
+            const auto picked = fc::makePreviewSource (s, s.tracks[0].live.get(), { 11 }, 1, 0, sr);
+            const auto onTrack = fc::makePreviewSource (s, s.tracks[0].live.get(), {}, 2, (int64_t) sr * 59, sr);
+            const auto onBus = fc::makePreviewSource (s, nullptr, {}, 2, 0, sr);
+            const auto none = fc::makePreviewSource (s, nullptr, {}, 7, 0, sr);
+            expect (picked.name == "due" && picked.audio.getNumChannels() == 2 && picked.audio.getNumSamples() == (int) sr * 30
+                        && std::abs (picked.audio.getMagnitude (0, (int) sr * 2, 1000) - 0.15f) < 0.002f
+                        && onTrack.name == "uno" && onTrack.audio.getNumSamples() == (int) sr * 2 && onBus.name == "due" && none.isEmpty(),
+                    "anteprima: clip selezionato, poi quello della traccia; 30 s al massimo, col suo guadagno");
+
+            auto source = fc::makePreviewSource (s, s.tracks[0].live.get(), {}, 1, 0, sr);
+            {
+                auto nrFx = make (FX::Denoise, {});
+                fc::learnFromQuietest (*nrFx, source.audio);   // nel primo secondo il tono e' 30 dB piu' basso
+                auto* nr = nrFx->noiseReducer();
+                const int bin = (int) std::lround (200.0 / nr->binHz());
+                const float level = 10.0f * std::log10 (nr->noiseAt (bin) + 1.0e-20f) - 20.0f * std::log10 ((float) nr->size() / juce::MathConstants<float>::pi);
+                expect (nr->learnedSeconds() > 0.4 && ! nr->isLearning() && level < -35.0f,
+                        "anteprima: il rumore si impara dal tratto piu' basso del clip (" + juce::String (level, 1) + " dB)");
+            }
+            fc::theme::StudioLookAndFeel* const before = fc::theme::currentLaf;
+            const juce::ScopeGuard restore { [before] { fc::theme::currentLaf = before; } };
+            fc::PluginBrowser::Callbacks cbs;
+            int added = -1;
+            juce::String state;
+            cbs.builtin = [&] (FX::Kind k, juce::String st) { added = (int) k; state = st; };
+            fc::PluginBrowser list ({}, cbs, source, nullptr);
+            list.setSize (1240, 800);
+            list.select (FX::Filter);
+            auto* fx = list.previewed();
+            expect (fx != nullptr && fx->getKind() == FX::Filter, "anteprima: la riga selezionata mostra l'editor dell'effetto");
+            if (fx != nullptr) fx->param ("hp")->setValueNotifyingHost (fx->param ("hp")->convertTo0to1 (900.0f));
+
+            fc::FxPreviewPlayer player;
+            std::atomic<bool> bypass { false };
+            juce::AudioBuffer<float> out (2, 2048);
+            auto play = [&] { player.audioDeviceIOCallbackWithContext (nullptr, 0, out.getArrayOfWritePointers(), 2, 2048, {}); };
+            player.set (fx, &source.audio, &bypass);
+            for (int i = 0; i < 60; ++i) play();   // oltre il primo secondo
+            const float wet = out.getRMSLevel (0, 0, 2048);
+            bypass = true;
+            play();
+            const float dryLevel = out.getRMSLevel (1, 0, 2048);
+            expect (wet > 0.0f && wet < dryLevel * 0.2f, "anteprima: si sente il clip filtrato, col BYPASS l'originale");
+
+            list.addSelected();
+            auto copy = std::make_unique<FX> (FX::Filter);
+            juce::MemoryBlock mb;
+            if (mb.fromBase64Encoding (state)) copy->setStateInformation (mb.getData(), (int) mb.getSize());
+            expect (added == (int) FX::Filter && std::abs (copy->param ("hp")->convertFrom0to1 (copy->param ("hp")->getValue()) - 900.0f) < 2.0f,
+                    "anteprima: Aggiungi porta nella traccia le regolazioni provate");
+
+            const auto dir = juce::SystemStats::getEnvironmentVariable ("ADR_SNAPSHOT_FX", {});
+            if (dir.isNotEmpty())
+                for (auto kind : { FX::Filter, FX::Multiband, FX::Scene })
+                {
+                    fc::theme::StudioLookAndFeel look;
+                    list.setLookAndFeel (&look);
+                    list.select (kind);
+                    const auto file = juce::File (dir).getChildFile ("browser" + juce::String ((int) kind) + ".png");
+                    file.deleteFile();
+                    juce::PNGImageFormat png;
+                    if (auto os = file.createOutputStream()) png.writeImageToStream (list.createComponentSnapshot (list.getLocalBounds(), true, 1.0f), *os);
+                    list.setLookAndFeel (nullptr);
+                }
+        }
+
+        // grafica degli editor: forma d'onda registrata e punti trascinabili che muovono i parametri (ADR_SNAPSHOT_FX = cartella per le immagini)
+        {
+            std::vector<float> voice ((size_t) (sr * 4.2));   // sillabe, pause e sibilanti
+            juce::Random rnd (3);
+            for (size_t i = 0; i < voice.size(); ++i)
+            {
+                const double t = (double) i / sr;
+                const double syl = std::pow (std::abs (std::sin (t * 7.3)), 3.0) * (std::fmod (t, 1.4) < 1.0 ? 1.0 : 0.02);
+                double v = 0.0;
+                for (int h = 1; h <= 12; ++h) v += std::sin (juce::MathConstants<double>::twoPi * 140.0 * h * t) / h;
+                const float hiss = std::fmod (t, 0.9) < 0.12 ? rnd.nextFloat() * 2.0f - 1.0f : 0.0f;
+                voice[i] = (float) (0.28 * syl * v) + 0.2f * hiss + 0.002f * (rnd.nextFloat() * 2.0f - 1.0f);
+            }
+            const auto dir = juce::SystemStats::getEnvironmentVariable ("ADR_SNAPSHOT_FX", {});
+            juce::StringArray stuck, silent;
+            auto* const previousLaf = fc::theme::currentLaf;   // un LookAndFeel temporaneo lo azzererebbe uscendo
+            const juce::ScopeGuard restoreLaf { [previousLaf] { fc::theme::currentLaf = previousLaf; } };
+            for (int k = 0; k < FX::numKinds; ++k)
+            {
+                auto fx = make ((FX::Kind) k, {});
+                std::atomic<bool> byp { false };
+                fc::theme::StudioLookAndFeel look;   // le immagini con le manopole della app
+                fc::BuiltinEditor ed (*fx, byp, {});
+                ed.setLookAndFeel (&look);
+                const juce::ScopeGuard noLook { [&ed] { ed.setLookAndFeel (nullptr); } };
+                juce::AudioBuffer<float> o;
+                if (auto* nr = fx->noiseReducer())   // per l'immagine: un po' di fruscio imparato
+                {
+                    juce::Random hr (5);
+                    std::vector<float> hiss (48000);
+                    for (auto& v : hiss) v = 0.006f * (hr.nextFloat() * 2.0f - 1.0f);
+                    nr->startLearn();
+                    run (*fx, hiss, o);
+                    nr->stopLearn();
+                }
+                if ((FX::Kind) k == FX::CurveEq)   // per l'immagine: una curva vera
+                    for (auto& v : std::vector (FX::presets (FX::CurveEq)[1].values))
+                        if (auto* p = fx->param (v.first)) p->setValueNotifyingHost (p->convertTo0to1 (v.second));
+                run (*fx, voice, o);
+                float seen = 0.0f;
+                for (int a = 0; a < FX::scopeLen; ++a) seen = juce::jmax (seen, fx->scopeAt (a).in, fx->scopeAt (a).out);
+                if (seen < 0.05f) silent.add (FX::kindName ((FX::Kind) k));
+                auto& graph = ed.getGraph();
+                for (int r = 0; r < 3; ++r) graph.refresh();
+                if (dir.isNotEmpty())
+                {
+                    const auto file = juce::File (dir).getChildFile ("fx" + juce::String (k) + ".png");
+                    file.deleteFile();
+                    juce::PNGImageFormat png;
+                    if (auto os = file.createOutputStream()) png.writeImageToStream (ed.createComponentSnapshot (ed.getLocalBounds(), true, 1.5f), *os);
+                }
+                auto values = [&] { std::vector<float> v; for (auto* pr : fx->getParameters()) v.push_back (pr->getValue()); return v; };
+                if (graph.numHandles() == 0) stuck.add (FX::kindName ((FX::Kind) k));
+                for (int h = 0; h < graph.numHandles(); ++h)
+                {
+                    const auto before = values();
+                    graph.moveHandle (h, graph.handlePos (h).translated (graph.handlePos (h).x < (float) graph.getWidth() * 0.5f ? 30.0f : -30.0f, 25.0f));   // verso l'interno
+                    if (values() == before) stuck.add (FX::kindName ((FX::Kind) k) + " " + juce::String (h));
+                }
+            }
+            expect (silent.isEmpty(), "effetti integrati: forma d'onda per la grafica registrata (mute: " + silent.joinIntoString (", ") + ")");
+            expect (stuck.isEmpty(), "effetti integrati: ogni punto del grafico muove un parametro (fermi: " + stuck.joinIntoString (", ") + ")");
+            auto g = make (FX::Gate, { { "thr", -30.0f } });
+            fc::FxGraph graph (*g, juce::Colours::orange);
+            graph.setSize (640, 250);
+            const auto at = graph.handlePos (0);
+            graph.moveHandle (0, { at.x, 125.0f + (125.0f - at.y) });   // la linea specchiata sotto vale come quella sopra
+            expect (std::abs (g->param ("thr")->convertFrom0to1 (g->param ("thr")->getValue()) + 30.0f) < 1.0f, "gate: la soglia trascinata sulla forma d'onda e' specchiata");
+        }
     }
 
     void stepLimiter()
@@ -5565,7 +5958,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.68.0"; }
+    const juce::String getApplicationVersion() override { return "2.69.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

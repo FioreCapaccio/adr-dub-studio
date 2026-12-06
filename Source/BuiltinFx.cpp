@@ -1,10 +1,11 @@
 #include "BuiltinFx.h"
+#include <complex>
 
 namespace fc
 {
 namespace
 {
-const char* const kIds[BuiltinFx::numKinds] = { "filter", "deesser", "gate", "multiband", "reverb", "delay", "saturator", "chorus" };
+const char* const kIds[BuiltinFx::numKinds] = { "filter", "deesser", "gate", "multiband", "reverb", "delay", "saturator", "chorus", "pitch", "scene", "comp", "denoise", "curveeq" };
 
 juce::String u8 (const char* s) { return juce::String (juce::CharPointer_UTF8 (s)); }
 
@@ -84,6 +85,43 @@ BuiltinFx::BuiltinFx (Kind k)
             addFloat ("depth", u8 ("Profondit\xc3\xa0"), 0.0f, 10.0f, 4.0f, " ms");       // 1
             addFloat ("mix", TRANS ("Mix"), 0.0f, 100.0f, 50.0f, " %");                           // 2
             break;
+        case Pitch:
+            addFloat ("semi", TRANS ("Tono"), -12.0f, 12.0f, 0.0f, " st");                        // 0: semitoni
+            addFloat ("formant", TRANS ("Timbro"), -6.0f, 6.0f, 0.0f, " st");                     // 1
+            addFloat ("mix", TRANS ("Mix"), 0.0f, 100.0f, 100.0f, " %");                          // 2
+            shifter = std::make_unique<PitchShifter>();
+            break;
+        case Scene:   // i valori iniziali sono quelli del telefono
+            addFloat ("hp", TRANS ("Passa-alto"), 20.0f, 1500.0f, 350.0f, " Hz", 200.0f);          // 0
+            addFloat ("lp", TRANS ("Passa-basso"), 500.0f, 20000.0f, 3400.0f, " Hz", 4000.0f);     // 1
+            addFloat ("res", TRANS ("Risonanza"), 200.0f, 5000.0f, 1800.0f, " Hz", 1000.0f);       // 2
+            addFloat ("resGain", TRANS ("Intensita'"), 0.0f, 18.0f, 6.0f, " dB");                  // 3
+            addFloat ("drive", TRANS ("Distorsione"), 0.0f, 30.0f, 8.0f, " dB");                   // 4
+            addFloat ("noise", TRANS ("Fruscio"), 0.0f, 100.0f, 8.0f, " %");                       // 5
+            addFloat ("room", TRANS ("Stanza"), 0.0f, 100.0f, 0.0f, " %");                         // 6
+            addFloat ("mix", TRANS ("Mix"), 0.0f, 100.0f, 100.0f, " %");                           // 7
+            addFloat ("out", TRANS ("Uscita"), -12.0f, 12.0f, 0.0f, " dB");                        // 8
+            break;
+        case Compressor:
+            addFloat ("thr", TRANS ("Soglia"), -60.0f, 0.0f, -24.0f, " dB");                       // 0
+            addFloat ("ratio", TRANS ("Rapporto"), 1.0f, 20.0f, 3.0f, ":1", 4.0f);                 // 1
+            addFloat ("knee", TRANS ("Ginocchio"), 0.0f, 24.0f, 6.0f, " dB");                      // 2
+            addFloat ("att", TRANS ("Attacco"), 0.1f, 200.0f, 10.0f, " ms", 20.0f);                // 3
+            addFloat ("rel", TRANS ("Rilascio"), 10.0f, 1000.0f, 150.0f, " ms", 200.0f);           // 4
+            addFloat ("makeup", TRANS ("Recupero"), 0.0f, 24.0f, 0.0f, " dB");                     // 5
+            break;
+        case Denoise:
+            addFloat ("red", TRANS ("Riduzione"), 0.0f, 40.0f, 18.0f, " dB");                      // 0
+            addFloat ("sens", TRANS ("Sensibilita'"), -6.0f, 18.0f, 6.0f, " dB");                  // 1
+            addFloat ("smooth", TRANS ("Morbidezza"), 20.0f, 500.0f, 80.0f, " ms", 100.0f);        // 2
+            reducer = std::make_unique<NoiseReducer>();
+            break;
+        case CurveEq:
+            for (int i = 0; i < numBands; ++i)                                                     // 0 .. 30
+                addFloat (bandId (i), juce::String (juce::roundToInt (bandHz (i))) + " Hz", -18.0f, 18.0f, 0.0f, " dB");
+            addFloat ("out", TRANS ("Uscita"), -12.0f, 12.0f, 0.0f, " dB");                        // 31
+            curveStft = std::make_unique<Stft>();
+            break;
         default: break;
     }
 }
@@ -113,6 +151,20 @@ juce::RangedAudioParameter* BuiltinFx::param (const juce::String& id) const
     return nullptr;
 }
 
+const char* BuiltinFx::bandId (int i) noexcept
+{
+    static const char* const ids[numBands] = { "g0",  "g1",  "g2",  "g3",  "g4",  "g5",  "g6",  "g7",  "g8",  "g9",  "g10", "g11", "g12", "g13", "g14", "g15",
+                                               "g16", "g17", "g18", "g19", "g20", "g21", "g22", "g23", "g24", "g25", "g26", "g27", "g28", "g29", "g30" };
+    return ids[i];
+}
+
+float BuiltinFx::curveDbAt (float hz) const noexcept
+{
+    const float at = juce::jlimit (0.0f, (float) (numBands - 1), std::log (juce::jmax (1.0f, hz) / 20.0f) / std::log (1000.0f) * (float) (numBands - 1));
+    const int i = juce::jmin (numBands - 2, (int) at);
+    return get (i) + (get (i + 1) - get (i)) * (at - (float) i);
+}
+
 //==============================================================================
 juce::String BuiltinFx::kindName (Kind k)
 {
@@ -126,6 +178,11 @@ juce::String BuiltinFx::kindName (Kind k)
         case Delay:     return TRANS ("Delay");
         case Saturator: return TRANS ("Saturazione");
         case Chorus:    return TRANS ("Chorus");
+        case Pitch:     return TRANS ("Pitch voce");
+        case Scene:     return TRANS ("Voci ambientate");
+        case Compressor: return TRANS ("Compressore");
+        case Denoise:   return TRANS ("Riduzione rumore");
+        case CurveEq:   return TRANS ("EQ a curva libera");
         default:        return {};
     }
 }
@@ -142,6 +199,11 @@ juce::String BuiltinFx::kindHelp (Kind k)
         case Delay:     return TRANS ("Eco stereo con feedback e modalita' ping-pong.");
         case Saturator: return TRANS ("Saturazione morbida (tanh): scalda e fa emergere la voce o gli effetti.");
         case Chorus:    return TRANS ("Raddoppio modulato: allarga e ispessisce il suono.");
+        case Pitch:     return TRANS ("Rende la voce piu' grave o piu' acuta, timbro a parte. Una voce per volta.");
+        case Scene:     return TRANS ("Fa sentire la voce al telefono, alla radio, al megafono, dietro una porta.");
+        case Compressor: return TRANS ("Riduce i picchi sopra la soglia: voce piu' uniforme e presente.");
+        case Denoise:   return TRANS ("Impara il rumore di fondo da un tratto senza voce, poi lo toglie.");
+        case CurveEq:   return TRANS ("Disegna col mouse l'equalizzazione sopra lo spettro della voce.");
         default:        return {};
     }
 }
@@ -184,13 +246,18 @@ juce::String BuiltinFx::kindCategory (Kind k)
         case Delay:     return TRANS ("Spazio");
         case Saturator: return TRANS ("Colore");
         case Chorus:    return TRANS ("Modulazione");
+        case Pitch:
+        case Scene:     return TRANS ("Voce");
+        case Compressor: return TRANS ("Dinamica");
+        case Denoise:   return TRANS ("Restauro");
+        case CurveEq:   return TRANS ("Filtro");
         default:        return {};
     }
 }
 
 juce::String BuiltinFx::kindBadge (Kind k)
 {
-    static const char* const b[numKinds] = { "HP", "DS", "GT", "MB", "RV", "DL", "ST", "CH" };
+    static const char* const b[numKinds] = { "HP", "DS", "GT", "MB", "RV", "DL", "ST", "CH", "PT", "AM", "CP", "NR", "EQ" };
     return b[k];
 }
 
@@ -215,8 +282,88 @@ std::vector<BuiltinFx::Group> BuiltinFx::layout (Kind k)
                                  { TRANS ("Uscita"), { { "mix", TRANS ("Mix") }, { "out", TRANS ("Livello") } }, -1 } };
         case Chorus:    return { { TRANS ("Modulazione"), { { "rate", TRANS ("Frequenza") }, { "depth", u8 ("Profondit\xc3\xa0") } }, -1 },
                                  { TRANS ("Uscita"), { { "mix", TRANS ("Mix") } }, -1 } };
+        case Pitch:     return { { TRANS ("Voce"), { { "semi", TRANS ("Tono") }, { "formant", TRANS ("Timbro") } }, -1 },
+                                 { TRANS ("Uscita"), { { "mix", TRANS ("Mix") } }, -1 } };
+        case Scene:     return { { TRANS ("Banda"), { { "hp", TRANS ("Passa-alto") }, { "lp", TRANS ("Passa-basso") } }, -1 },
+                                 { TRANS ("Risonanza"), { { "res", TRANS ("Frequenza") }, { "resGain", TRANS ("Intensita'") } }, -1 },
+                                 { TRANS ("Carattere"), { { "drive", TRANS ("Distorsione") }, { "noise", TRANS ("Fruscio") }, { "room", TRANS ("Stanza") } }, -1 },
+                                 { TRANS ("Uscita"), { { "mix", TRANS ("Mix") }, { "out", TRANS ("Livello") } }, -1 } };
+        case Compressor: return { { TRANS ("Soglia"), { { "thr", TRANS ("Soglia") }, { "ratio", TRANS ("Rapporto") }, { "knee", TRANS ("Ginocchio") } }, 0 },
+                                  { TRANS ("Tempi"), { { "att", TRANS ("Attacco") }, { "rel", TRANS ("Rilascio") } }, -1 },
+                                  { TRANS ("Uscita"), { { "makeup", TRANS ("Recupero") } }, -1 } };
+        case Denoise:   return { { TRANS ("Riduzione"), { { "red", TRANS ("Riduzione") }, { "sens", TRANS ("Sensibilita'") } }, 0 },
+                                 { TRANS ("Tempi"), { { "smooth", TRANS ("Morbidezza") } }, -1 } };
+        case CurveEq:   return { { TRANS ("Uscita"), { { "out", TRANS ("Livello") } }, -1 } };
         default:        return {};
     }
+}
+
+std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
+{
+    if (k == Scene)
+    {
+        auto scene = [] (juce::String name, float hp, float lp, float res, float resGain, float drive, float noise, float room, float out)
+        {
+            return Preset { std::move (name), { { "hp", hp }, { "lp", lp }, { "res", res }, { "resGain", resGain }, { "drive", drive },
+                                                { "noise", noise }, { "room", room }, { "mix", 100.0f }, { "out", out } } };
+        };
+        return { scene (TRANS ("Telefono"),         350.0f, 3400.0f, 1800.0f,  6.0f,  8.0f,  8.0f,  0.0f,  0.0f),
+                 scene (TRANS ("Radio"),            250.0f, 5000.0f, 2500.0f,  4.0f, 10.0f, 20.0f,  0.0f,  0.0f),
+                 scene (TRANS ("Megafono"),         600.0f, 4000.0f, 1600.0f, 12.0f, 22.0f,  0.0f, 12.0f,  0.0f),
+                 scene (TRANS ("Interfono"),        400.0f, 3000.0f, 1000.0f,  9.0f, 12.0f, 10.0f, 10.0f,  0.0f),
+                 scene (TRANS ("TV in altra stanza"), 150.0f, 3500.0f,  800.0f,  3.0f,  3.0f,  4.0f, 45.0f, -6.0f),
+                 scene (TRANS ("Dietro una porta"),  60.0f,  700.0f,  250.0f,  4.0f,  0.0f,  0.0f, 25.0f, -3.0f) };
+    }
+    if (k == Compressor)
+    {
+        auto comp = [] (juce::String name, float thr, float ratio, float knee, float att, float rel, float makeup)
+        {
+            return Preset { std::move (name), { { "thr", thr }, { "ratio", ratio }, { "knee", knee }, { "att", att }, { "rel", rel }, { "makeup", makeup } } };
+        };
+        return { comp (TRANS ("Dialogo leggero"), -20.0f, 2.0f, 8.0f, 15.0f, 200.0f, 2.0f),
+                 comp (TRANS ("Dialogo deciso"),  -28.0f, 4.0f, 6.0f,  8.0f, 150.0f, 6.0f),
+                 comp (TRANS ("Voce avanti"),     -32.0f, 6.0f, 8.0f,  3.0f, 100.0f, 9.0f),
+                 comp (TRANS ("Frena le urla"),   -14.0f, 10.0f, 4.0f, 1.0f, 120.0f, 0.0f) };
+    }
+    if (k == Denoise)
+    {
+        auto nr = [] (juce::String name, float red, float sens) { return Preset { std::move (name), { { "red", red }, { "sens", sens }, { "smooth", 80.0f } } }; };
+        return { nr (TRANS ("Leggera"), 10.0f, 3.0f), nr (TRANS ("Media"), 18.0f, 6.0f), nr (TRANS ("Forte"), 30.0f, 9.0f) };
+    }
+    if (k == CurveEq)
+    {
+        // pochi punti (frequenza, dB) in ordine, uniti in linea retta sulla scala logaritmica
+        auto eq = [] (juce::String name, std::initializer_list<std::pair<float, float>> points)
+        {
+            Preset p { std::move (name), {} };
+            for (int i = 0; i < numBands; ++i)
+            {
+                const float hz = bandHz (i);
+                float db = points.begin()->second;
+                for (auto it = points.begin(); it + 1 != points.end(); ++it)
+                {
+                    const auto& a = *it;
+                    const auto& b = *(it + 1);
+                    if (hz >= b.first) db = b.second;
+                    else if (hz > a.first) { db = a.second + (b.second - a.second) * std::log (hz / a.first) / std::log (b.first / a.first); break; }
+                }
+                p.values.push_back ({ bandId (i), db });
+            }
+            return p;
+        };
+        return { eq (TRANS ("Piatta"),         { { 20.0f, 0.0f }, { 20000.0f, 0.0f } }),
+                 eq (TRANS ("Voce chiara"),    { { 20.0f, -14.0f }, { 80.0f, -8.0f }, { 160.0f, 0.0f }, { 350.0f, -2.0f }, { 1000.0f, 0.0f }, { 3200.0f, 4.0f }, { 7000.0f, 3.0f }, { 20000.0f, 1.0f } }),
+                 eq (TRANS ("Voce calda"),     { { 20.0f, -6.0f }, { 70.0f, -2.0f }, { 160.0f, 3.5f }, { 350.0f, 1.5f }, { 1000.0f, 0.0f }, { 3500.0f, -1.5f }, { 9000.0f, -2.5f }, { 20000.0f, -3.0f } }),
+                 eq (TRANS ("Meno rimbombo"),  { { 20.0f, -15.0f }, { 60.0f, -10.0f }, { 120.0f, -5.0f }, { 260.0f, -5.0f }, { 600.0f, 0.0f }, { 20000.0f, 0.0f } }),
+                 eq (TRANS ("Meno nasale"),    { { 20.0f, 0.0f }, { 450.0f, 0.0f }, { 850.0f, -5.0f }, { 1300.0f, -5.0f }, { 2600.0f, 0.0f }, { 5000.0f, 1.5f }, { 20000.0f, 0.0f } }) };
+    }
+    if (k != Pitch) return {};
+    auto voice = [] (juce::String name, float semi, float formant) { return Preset { std::move (name), { { "semi", semi }, { "formant", formant }, { "mix", 100.0f } } }; };
+    return { voice (TRANS ("Naturale"), 0.0f, 0.0f),
+             voice (TRANS ("Voce grave"), -3.0f, -1.0f),    voice (TRANS ("Molto grave"), -6.0f, -2.0f),
+             voice (TRANS ("Voce acuta"), 3.0f, 1.0f),      voice (TRANS ("Molto acuta"), 6.0f, 2.0f),
+             voice (TRANS ("Uomo > donna"), 8.0f, 3.0f),    voice (TRANS ("Donna > uomo"), -8.0f, -3.0f),
+             voice (TRANS ("Bambino"), 6.0f, 4.5f),         voice (TRANS ("Gigante"), -10.0f, -5.0f) };
 }
 
 float BuiltinFx::filterResponseDb (float hz) const
@@ -226,7 +373,15 @@ float BuiltinFx::filterResponseDb (float hz) const
     double p = 1.0;
     if (hp > 20.5f) p *= 1.0 / (1.0 + std::pow ((double) hp / hz, 8.0));
     if (lp < 19500.0f) p *= 1.0 / (1.0 + std::pow ((double) hz / lp, 8.0));
-    return (float) (10.0 * std::log10 (p));
+    double db = 10.0 * std::log10 (p);
+    if (kind == Scene)
+    {
+        const auto k = juce::IIRCoefficients::makePeakFilter (rate, get (2), 1.4, dbToGain (get (3)));
+        const auto z = std::polar (1.0, -juce::MathConstants<double>::twoPi * hz / rate);
+        const auto* c = k.coefficients;
+        db += 20.0 * std::log10 (std::abs (((double) c[0] + (double) c[1] * z + (double) c[2] * z * z) / (1.0 + (double) c[3] * z + (double) c[4] * z * z)));
+    }
+    return (float) db;
 }
 
 bool BuiltinFx::isBusesLayoutSupported (const BusesLayout& l) const
@@ -241,6 +396,10 @@ double BuiltinFx::getTailLengthSeconds() const
         case Reverb: return 4.0;
         case Delay:  return 6.0;
         case Chorus: return 0.05;
+        case Pitch:  return 0.2;
+        case Scene:  return 1.5;
+        case Denoise:
+        case CurveEq: return 0.1;
         default:     return 0.0;
     }
 }
@@ -250,15 +409,19 @@ void BuiltinFx::getStateInformation (juce::MemoryBlock& dest)
 {
     juce::XmlElement x ("fx");
     for (auto* p : params) x.setAttribute (p->getParameterID(), (double) p->getValue());
+    if (reducer != nullptr) x.setAttribute ("noiseProfile", reducer->save());
     copyXmlToBinary (x, dest);
 }
 
 void BuiltinFx::setStateInformation (const void* data, int size)
 {
     if (auto x = getXmlFromBinary (data, size))
+    {
+        if (reducer != nullptr) reducer->load (x->getStringAttribute ("noiseProfile"));
         for (auto* p : params)
             if (x->hasAttribute (p->getParameterID()))
                 p->setValueNotifyingHost ((float) x->getDoubleAttribute (p->getParameterID()));
+    }
 }
 
 //==============================================================================
@@ -268,6 +431,22 @@ void BuiltinFx::prepareToPlay (double r, int)
     reverb.setSampleRate (rate);
     const double seconds = kind == Delay ? 1.6 : kind == Chorus ? 0.1 : 0.0;
     for (auto& rg : ring) rg.assign ((size_t) (seconds * rate) + 4, 0.0f);
+    if (shifter != nullptr)
+    {
+        shifter->prepare (rate);
+        setLatencySamples (shifter->latency());
+    }
+    if (reducer != nullptr)
+    {
+        reducer->prepare (rate);
+        setLatencySamples (reducer->latency());
+    }
+    if (curveStft != nullptr)
+    {
+        curveStft->prepare (rate);
+        curveGain.assign ((size_t) curveStft->size() / 2 + 1, 1.0f);
+        setLatencySamples (curveStft->size());
+    }
     reset();
 }
 
@@ -286,6 +465,16 @@ void BuiltinFx::reset()
     delayNow = -1.0f;
     fbLp = {};
     lfoPhase = 0.0;
+    if (shifter != nullptr) shifter->reset();
+    for (auto& f : peak) f.reset();
+    lastRes = lastResGain = -1.0f;
+    noiseGate = compGr = 0.0f;
+    noiseLp = {};
+    noise.setSeed (1);
+    if (reducer != nullptr) reducer->reset();
+    if (curveStft != nullptr) curveStft->reset();
+    sliceFill = 0;
+    inPk = outPk = detPk = 0.0f;
 }
 
 void BuiltinFx::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&)
@@ -293,6 +482,34 @@ void BuiltinFx::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&)
     juce::ScopedNoDenormals noDenormals;
     if (b.getNumChannels() < 2 || b.getNumSamples() == 0) return;
 
+    // a pezzi allineati alle fette di 10 ms, per misurare ingresso e uscita prima e dopo l'effetto
+    const int slice = juce::jmax (1, (int) (rate * 0.01));
+    int sp = specHead.load();
+    for (int start = 0; start < b.getNumSamples();)
+    {
+        const int n = juce::jmin (juce::jmax (1, slice - sliceFill), b.getNumSamples() - start);
+        juce::AudioBuffer<float> part (b.getArrayOfWritePointers(), 2, start, n);
+        inPk = juce::jmax (inPk, part.getMagnitude (0, n));
+        for (int i = 0; i < n; ++i, sp = (sp + 1) % specLen)
+            specRing[(size_t) sp].store (0.5f * (part.getSample (0, i) + part.getSample (1, i)), std::memory_order_relaxed);
+        process (part);
+        outPk = juce::jmax (outPk, part.getMagnitude (0, n));
+        start += n;
+        if ((sliceFill += n) >= slice)
+        {
+            const int h = scopeHead.load();
+            auto& s = scope[(size_t) h];
+            s.in = inPk; s.out = outPk; s.det = detPk;
+            scopeHead = (h + 1) % scopeLen;
+            sliceFill = 0;
+            inPk = outPk = detPk = 0.0f;
+        }
+    }
+    specHead = sp;
+}
+
+void BuiltinFx::process (juce::AudioBuffer<float>& b)
+{
     switch (kind)
     {
         case Filter:    doFilter (b); break;
@@ -303,6 +520,11 @@ void BuiltinFx::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&)
         case Delay:     doDelay (b); break;
         case Saturator: doSaturator (b); break;
         case Chorus:    doChorus (b); break;
+        case Pitch:     doPitch (b); break;
+        case Scene:     doScene (b); break;
+        case Compressor: doCompressor (b); break;
+        case Denoise:   doDenoise (b); break;
+        case CurveEq:   doCurveEq (b); break;
         default: break;
     }
 }
@@ -366,6 +588,7 @@ void BuiltinFx::doDeEsser (juce::AudioBuffer<float>& b)
         const float det = juce::jmax (std::abs (hi[0]), std::abs (hi[1]));
         const float k = det > env ? atk : rel;
         env = k * env + (1.0f - k) * det;
+        detPk = juce::jmax (detPk, env);
         const float over = gainToDb (env) - thr;
         const float g = over > 0.0f ? dbToGain (-juce::jmin (over * 0.75f, maxRed)) : 1.0f;   // rapporto fisso 4:1
         d[0][i] = lo[0] + hi[0] * g;
@@ -541,5 +764,112 @@ void BuiltinFx::doChorus (juce::AudioBuffer<float>& b)
         lfoPhase += inc;
         if (lfoPhase >= 1.0) lfoPhase -= 1.0;
     }
+}
+
+void BuiltinFx::doPitch (juce::AudioBuffer<float>& b)
+{
+    shifter->process (b.getWritePointer (0), b.getWritePointer (1), b.getNumSamples(),
+                      std::pow (2.0f, get (0) / 12.0f), std::pow (2.0f, get (1) / 12.0f), get (2) * 0.01f);
+    detPk = juce::jmax (detPk, shifter->lastF0());   // per il grafico del tono
+}
+
+// Banda stretta + risonanza (il piccolo altoparlante), distorsione, fruscio, passa-basso e un po' di stanza.
+void BuiltinFx::doScene (juce::AudioBuffer<float>& b)
+{
+    const float h = get (0), l = juce::jmin (get (1), (float) (rate * 0.45)), res = get (2), resGain = get (3);
+    if (h != lastHp || l != lastLp)
+    {
+        lastHp = h; lastLp = l;
+        for (int c = 0; c < 2; ++c)
+        {
+            hp[(size_t) c][0].setCoefficients (juce::IIRCoefficients::makeHighPass (rate, h, 0.5412));
+            hp[(size_t) c][1].setCoefficients (juce::IIRCoefficients::makeHighPass (rate, h, 1.3066));
+            lp[(size_t) c][0].setCoefficients (juce::IIRCoefficients::makeLowPass (rate, l, 0.5412));
+            lp[(size_t) c][1].setCoefficients (juce::IIRCoefficients::makeLowPass (rate, l, 1.3066));
+        }
+    }
+    if (res != lastRes || resGain != lastResGain)
+    {
+        lastRes = res; lastResGain = resGain;
+        for (auto& f : peak) f.setCoefficients (juce::IIRCoefficients::makePeakFilter (rate, res, 1.4, dbToGain (resGain)));
+    }
+    const float driveDb = get (4), g = dbToGain (driveDb), norm = 0.5f / std::tanh (g * 0.5f);   // a -6 dBFS il livello resta quello
+    const float hiss = get (5) * 0.0005f, mix = get (7) * 0.01f, outG = dbToGain (get (8));
+    const float room = get (6) * 0.01f;
+    const float gateRel = std::exp (-1.0f / (0.4f * (float) rate)), lowK = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 800.0f / (float) rate);
+    // al massimo una fetta di 10 ms per volta (processBlock divide in fette): 2048 basta fino a 192 kHz
+    float dryData[2][2048];
+    const int n = juce::jmin (b.getNumSamples(), 2048);
+    for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::copy (dryData[c], b.getReadPointer (c), n);
+
+    float* d[2] = { b.getWritePointer (0), b.getWritePointer (1) };
+    for (int i = 0; i < n; ++i)
+    {
+        // il fruscio c'e' solo mentre si parla (e per poco dopo), non per tutta la traccia vuota
+        noiseGate = juce::jmax (juce::jmax (std::abs (d[0][i]), std::abs (d[1][i])) * 50.0f, noiseGate * gateRel);
+        const float white = noise.nextFloat() * 2.0f - 1.0f;
+        for (int c = 0; c < 2; ++c)
+        {
+            float v = hp[(size_t) c][1].processSingleSampleRaw (hp[(size_t) c][0].processSingleSampleRaw (d[c][i]));
+            v = peak[(size_t) c].processSingleSampleRaw (v);
+            if (driveDb > 0.05f) v = std::tanh (g * v) * norm;
+            noiseLp[(size_t) c] += lowK * (white - noiseLp[(size_t) c]);
+            v += (white - noiseLp[(size_t) c]) * hiss * juce::jmin (1.0f, noiseGate);
+            d[c][i] = lp[(size_t) c][1].processSingleSampleRaw (lp[(size_t) c][0].processSingleSampleRaw (v));
+        }
+    }
+    if (room > 0.005f)
+    {
+        juce::Reverb::Parameters p;
+        p.roomSize = 0.3f;
+        p.damping = 0.6f;
+        p.width = 0.7f;
+        p.wetLevel = room * 0.35f;                   // juce::Reverb moltiplica dry per 2 e wet per 3
+        p.dryLevel = (1.0f - 0.5f * room) * 0.5f;
+        p.freezeMode = 0.0f;
+        reverb.setParameters (p);
+        reverb.processStereo (d[0], d[1], n);
+    }
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < n; ++i)
+            d[c][i] = (dryData[c][i] + (d[c][i] - dryData[c][i]) * mix) * outG;
+}
+
+void BuiltinFx::doCompressor (juce::AudioBuffer<float>& b)
+{
+    const float thr = get (0), ratio = get (1), knee = juce::jmax (0.01f, get (2)), makeup = get (5);
+    const float attK = std::exp (-1.0f / (get (3) * 0.001f * (float) rate)), relK = std::exp (-1.0f / (get (4) * 0.001f * (float) rate));
+    const float detK = std::exp (-1.0f / (0.01f * (float) rate));
+    float* L = b.getWritePointer (0);
+    float* R = b.getWritePointer (1);
+    for (int i = 0; i < b.getNumSamples(); ++i)
+    {
+        const float lvl = juce::jmax (std::abs (L[i]), std::abs (R[i]));   // rivelatore stereo collegato
+        env = lvl > env ? lvl : env * detK;
+        const float target = compReductionDb (gainToDb (env), thr, ratio, knee);
+        compGr = target + (compGr - target) * (target > compGr ? attK : relK);
+        const float g = dbToGain (makeup - compGr);
+        L[i] *= g;
+        R[i] *= g;
+    }
+    meters[0] = compGr;
+    detPk = juce::jmax (detPk, compGr);   // nel grafico: la riduzione nel tempo
+}
+
+void BuiltinFx::doDenoise (juce::AudioBuffer<float>& b)
+{
+    meters[0] = reducer->process (b.getWritePointer (0), b.getWritePointer (1), b.getNumSamples(), get (0), get (1), get (2));
+}
+
+void BuiltinFx::doCurveEq (juce::AudioBuffer<float>& b)
+{
+    const float out = dbToGain (get (numBands));
+    curveStft->process (b.getWritePointer (0), b.getWritePointer (1), b.getNumSamples(), [this]
+    {
+        const float binHz = (float) rate / (float) curveStft->size();
+        for (size_t k = 0; k < curveGain.size(); ++k) curveGain[k] = dbToGain (curveDbAt ((float) k * binHz));
+        curveStft->applyGains (curveGain.data());
+    });
+    b.applyGain (out);
 }
 } // namespace fc

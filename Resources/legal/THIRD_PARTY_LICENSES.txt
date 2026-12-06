@@ -24,7 +24,8 @@ Index / Indice
  13. Bandit v2 separation model (downloaded engine)      - CC BY-SA 4.0
  14. LAME MP3 encoder (macOS version)                 - LGPL
  15. ARA SDK (Celemony Software GmbH)                    - Apache License 2.0
- 16. Other notes / Altre note
+ 16. Signalsmith Stretch and Linear (Signalsmith Audio) - MIT
+ 17. Other notes / Altre note
 
 ==============================================================================
 1. JUCE framework
@@ -807,7 +808,35 @@ ADR Dub Studio usa le API ARA e la ARA Library 2.1.0 di Celemony per ospitare pl
 Apache 2.0 (testo completo alla sezione 7).
 
 ==============================================================================
-16. Other notes / Altre note
+16. Signalsmith Stretch and Signalsmith Linear (Signalsmith Audio) - MIT License
+==============================================================================
+
+Used by the built-in "Voice pitch" effect (Signalsmith Stretch 1.4.0, Signalsmith Linear 0.6.6).
+Usati dall'effetto integrato "Pitch voce". https://github.com/Signalsmith-Audio
+
+Copyright (c) 2022 Geraint Luff / Signalsmith Audio Ltd.
+Copyright (c) 2025 Signalsmith Audio
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+17. Other notes / Altre note
 
 ==============================================================================
 

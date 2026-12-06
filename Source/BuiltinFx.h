@@ -1,6 +1,8 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "PitchShifter.h"
+#include "Spectral.h"
 #include <array>
 #include <vector>
 
@@ -11,7 +13,7 @@ namespace fc
 class BuiltinFx : public juce::AudioProcessor
 {
 public:
-    enum Kind { Filter, DeEsser, Gate, Multiband, Reverb, Delay, Saturator, Chorus, numKinds };
+    enum Kind { Filter, DeEsser, Gate, Multiband, Reverb, Delay, Saturator, Chorus, Pitch, Scene, Compressor, Denoise, CurveEq, numKinds };
     static constexpr const char* formatName = "ADR Built-in";
 
     explicit BuiltinFx (Kind);
@@ -25,14 +27,51 @@ public:
     struct Knob { juce::String id, label; };
     struct Group { juce::String title; std::vector<Knob> knobs; int meter = -1; bool newRow = false; };
     static std::vector<Group> layout (Kind);
+    /** Impostazioni pronte, mostrate come tasti nell'editor (vuoto se l'effetto non ne ha). */
+    struct Preset { juce::String name; std::vector<std::pair<const char*, float>> values; };
+    static std::vector<Preset> presets (Kind);
     /** Riduzione di guadagno in dB (>= 0) letta dall'editor: de-esser e gate usano il misuratore 0, il multibanda 0..2. */
     float meterDb (int i) const noexcept { return meters[(size_t) i].load(); }
-    /** Risposta in ampiezza (dB) del filtro HP/LP alla frequenza hz, per disegnare la curva. */
+    /** Riduzione (dB) del compressore per un ingresso di `inDb`, con ginocchio morbido: la usano l'audio e il grafico. */
+    static float compReductionDb (float inDb, float thr, float ratio, float knee) noexcept
+    {
+        const float over = inDb - thr, slope = 1.0f - 1.0f / ratio;
+        if (2.0f * over <= -knee) return 0.0f;
+        if (2.0f * over < knee) return slope * (over + 0.5f * knee) * (over + 0.5f * knee) / (2.0f * knee);
+        return slope * over;
+    }
+    // EQ a curva libera: 31 punti a terzi d'ottava da 20 Hz a 20 kHz
+    static constexpr int numBands = 31;
+    static float bandHz (int i) noexcept { return 20.0f * std::pow (1000.0f, (float) i / (float) (numBands - 1)); }
+    static const char* bandId (int i) noexcept;
+    /** La curva disegnata (dB) alla frequenza hz: tra un punto e l'altro si va in linea retta sulla scala logaritmica. */
+    float curveDbAt (float hz) const noexcept;
+    /** Riduzione del rumore (nullptr per gli altri effetti): l'editor la usa per imparare e disegnare il profilo. */
+    NoiseReducer* noiseReducer() const noexcept { return reducer.get(); }
+    /** Risposta in ampiezza (dB) del filtro HP/LP (e della risonanza delle voci ambientate) alla frequenza hz, per disegnare la curva. */
     float filterResponseDb (float hz) const;
     /** Descrizione da salvare nella sessione (format "ADR Built-in", identificatore "builtin:<id>"). */
     static juce::PluginDescription describe (Kind);
     /** Crea l'effetto descritto, oppure nullptr se la descrizione non e' di un integrato. */
     static std::unique_ptr<BuiltinFx> create (const juce::PluginDescription&);
+
+    // Dati per la grafica dell'editor: scritti dal thread audio, letti dall'interfaccia.
+    static constexpr int scopeLen = 400, specLen = 8192;
+    /** Picchi (lineari) di una fetta di 10 ms: ingresso, uscita, banda delle sibilanti (solo de-esser). */
+    struct Peaks { float in, out, det; };
+    /** age 0 = l'ultima fetta completa. */
+    Peaks scopeAt (int age) const noexcept
+    {
+        const auto& s = scope[(size_t) ((scopeHead.load() - 1 - age + 2 * scopeLen) % scopeLen)];
+        return { s.in.load(), s.out.load(), s.det.load() };
+    }
+    /** Ultimi specLen campioni d'ingresso (mono), dal piu' vecchio. */
+    void copyInput (float* dest) const noexcept
+    {
+        const int head = specHead.load();
+        for (int i = 0; i < specLen; ++i) dest[i] = specRing[(size_t) ((head + i) % specLen)].load (std::memory_order_relaxed);
+    }
+    double currentRate() const noexcept { return rate; }
 
     Kind getKind() const noexcept { return kind; }
     /** Parametro per identificatore (nei test). */
@@ -71,9 +110,22 @@ private:
     void doDelay (juce::AudioBuffer<float>&);
     void doSaturator (juce::AudioBuffer<float>&);
     void doChorus (juce::AudioBuffer<float>&);
+    void doPitch (juce::AudioBuffer<float>&);
+    void doScene (juce::AudioBuffer<float>&);
+    void doCompressor (juce::AudioBuffer<float>&);
+    void doDenoise (juce::AudioBuffer<float>&);
+    void doCurveEq (juce::AudioBuffer<float>&);
+
+    void process (juce::AudioBuffer<float>&);
 
     Kind kind;
     std::array<std::atomic<float>, 3> meters {};
+    struct Slice { std::atomic<float> in { 0.0f }, out { 0.0f }, det { 0.0f }; };
+    std::array<Slice, scopeLen> scope;
+    std::array<std::atomic<float>, specLen> specRing {};
+    std::atomic<int> scopeHead { 0 }, specHead { 0 };
+    int sliceFill = 0;
+    float inPk = 0.0f, outPk = 0.0f, detPk = 0.0f;
     std::vector<juce::RangedAudioParameter*> params;   // di proprieta' del processore (addParameter)
     double rate = 48000.0;
 
@@ -94,6 +146,16 @@ private:
     float delayNow = -1.0f;
     std::array<float, 2> fbLp {};
     double lfoPhase = 0.0;
+    std::unique_ptr<PitchShifter> shifter;   // solo per il pitch
+    // voci ambientate: risonanza e fruscio (il generatore riparte uguale a ogni reset, cosi' l'export non cambia)
+    std::array<juce::IIRFilter, 2> peak;
+    float lastRes = -1.0f, lastResGain = -1.0f, noiseGate = 0.0f;
+    std::array<float, 2> noiseLp {};
+    juce::Random noise;
+    float compGr = 0.0f;
+    std::unique_ptr<NoiseReducer> reducer;   // solo per la riduzione del rumore
+    std::unique_ptr<Stft> curveStft;         // solo per l'EQ a curva libera
+    std::vector<float> curveGain;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BuiltinFx)
 };

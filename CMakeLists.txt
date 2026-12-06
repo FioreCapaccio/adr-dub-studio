@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(ArotronStudio VERSION 2.68.0 LANGUAGES C CXX)
+project(ArotronStudio VERSION 2.69.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,6 +15,15 @@ FetchContent_Declare(JUCE
     GIT_TAG        8.0.16-security
     GIT_SHALLOW    ON)
 FetchContent_MakeAvailable(JUCE)
+
+# Pitch voce: Signalsmith Stretch (MIT); scarica da se' Signalsmith Linear (MIT)
+FetchContent_Declare(signalsmith-stretch
+    GIT_REPOSITORY https://github.com/Signalsmith-Audio/signalsmith-stretch.git
+    GIT_TAG        1.4.0
+    GIT_SHALLOW    ON)
+# senza Accelerate: le sue intestazioni definiscono un "Point" che urta con juce::Point, e cosi' Mac e Windows usano lo stesso codice
+set(SIGNALSMITH_USE_ACCELERATE OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(signalsmith-stretch)
 
 # Host ARA (plug-in ARA2 come Photon o Melodyne): SDK di Celemony (Apache 2.0) scaricato da git, solo ARA_API e ARA_Library.
 # Per usare una copia locale: -DADR_ARA_SDK=<cartella>; per escluderlo: -DADR_ARA=OFF
@@ -43,8 +52,8 @@ endif()
 juce_add_gui_app(ArotronStudio
     ${_adr_wv2}
     PRODUCT_NAME "ADR Dub Studio"
-    VERSION 2.68.0
-    BUNDLE_VERSION 2.68.0
+    VERSION 2.69.0
+    BUNDLE_VERSION 2.69.0
     COMPANY_NAME "Arotron"
     BUNDLE_ID "com.arotron.studio"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
@@ -79,6 +88,7 @@ target_sources(ArotronStudio PRIVATE
     Source/PluginHost.cpp
     Source/BuiltinFx.cpp
     Source/PluginUi.cpp
+    Source/FxGraph.cpp
     Source/ReaperTheme.cpp
     Source/ThemeManager.cpp
     Source/DubWorkflow.cpp
@@ -165,7 +175,7 @@ target_compile_definitions(ArotronStudio PRIVATE
     ADR_ARA=$<BOOL:${ADR_ARA_SDK}>
     JUCE_MODAL_LOOPS_PERMITTED=0
     JUCE_APPLICATION_NAME_STRING="ADR Dub Studio"
-    JUCE_APPLICATION_VERSION_STRING="2.68.0")
+    JUCE_APPLICATION_VERSION_STRING="2.69.0")
 
 if(ADR_FFMPEG_VIDEO)
     target_compile_definitions(ArotronStudio PRIVATE ADR_FFMPEG_VIDEO=1)
@@ -180,9 +190,14 @@ if(NOT ADR_FFMPEG_VIDEO)
     target_link_libraries(ArotronStudio PRIVATE juce::juce_video)
 endif()
 
+if(MSVC)
+    target_compile_options(ArotronStudio PRIVATE /bigobj)   # richiesto da Signalsmith Linear (molti template)
+endif()
+
 target_link_libraries(ArotronStudio
     PRIVATE
         juce::juce_audio_utils
+        signalsmith-stretch
         juce::juce_cryptography
     PUBLIC
         juce::juce_recommended_config_flags
