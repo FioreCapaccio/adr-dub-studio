@@ -1,4 +1,5 @@
 #include "AraEdit.h"
+#include "Theme.h"
 
 #if ADR_ARA
 namespace fc::ara
@@ -265,7 +266,7 @@ struct Panel : public Component
         addAndMakeVisible (editor.get());
         hint.setText (TRANS ("Modifica il clip nell'interfaccia del plug-in, poi premi Applica: l'audio modificato sostituisce quello del clip (si annulla con Modifica > Annulla)."), dontSendNotification);
         hint.setJustificationType (Justification::centredLeft);
-        hint.setFont (FontOptions (12.0f));
+        hint.setFont (fc::theme::font (12.0f));
         addAndMakeVisible (hint);
         applyBtn.setButtonText (TRANS ("Applica al clip"));
         cancelBtn.setButtonText (TRANS ("Chiudi senza applicare"));

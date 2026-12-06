@@ -22,7 +22,7 @@ private:
 
     Project& project;
     juce::Label title, lStart, lEnd, lLen, lOff, lGain, lFi, lFo;
-    juce::TextEditor eStart, eEnd, eLen, eOff, eGain, eFi, eFo;
+    theme::TextBox eStart, eEnd, eLen, eOff, eGain, eFi, eFo;
     juce::ToggleButton muteTb { "MUTE" }, invertTb { TRANS ("FASE INVERTITA") };
     bool loading = false;
 };

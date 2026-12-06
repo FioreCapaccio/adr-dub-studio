@@ -200,7 +200,7 @@ private:
     juce::Rectangle<int> timeBox, statusBox;
     // barra in basso: trasporto, vai al timecode, vai al marker numero N
     juce::Rectangle<int> tcCaption, markerCaption, countBox;   // coordinate dentro 'strip'
-    juce::TextEditor tcEdit, markerEdit;
+    theme::TextBox tcEdit, markerEdit;
     juce::TextButton prevMarkBtn { juce::String::fromUTF8 ("\xe2\x97\x80") }, nextMarkBtn { juce::String::fromUTF8 ("\xe2\x96\xb6") },
                      stripPosBtn { juce::String::fromUTF8 ("\xe2\x8b\xaf") };
     TransportStrip strip;                                // dichiarata dopo i suoi controlli: viene distrutta prima

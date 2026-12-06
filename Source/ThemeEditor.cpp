@@ -1,4 +1,5 @@
 #include "ThemeEditor.h"
+#include "Settings.h"
 
 namespace fc
 {
@@ -84,6 +85,20 @@ ThemeEditor::ThemeEditor()
             commit();
         };
     }
+    label (famLbl, TRANS ("CARATTERE DEI TESTI")); label (sizeLbl, TRANS ("GRANDEZZA DEI TESTI"));
+    family.addItem (TRANS ("(carattere di sistema)"), 1);
+    family.addItemList (juce::Font::findAllTypefaceNames(), 2);
+    family.setSelectedId (1, juce::dontSendNotification);
+    const auto saved = settings().getValue ("ui.font", "");
+    for (int i = 1; i < family.getNumItems(); ++i) if (family.getItemText (i) == saved) family.setSelectedItemIndex (i, juce::dontSendNotification);
+    size.setRange (80.0, 140.0, 5.0); size.setValue (theme::fontScale * 100.0, juce::dontSendNotification); size.setTextValueSuffix (" %");
+    size.setSliderStyle (juce::Slider::LinearHorizontal);
+    size.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
+    size.setDoubleClickReturnValue (true, 100.0);
+    size.setChangeNotificationOnlyOnRelease (true);   // riscalare mentre si trascina sposterebbe il cursore sotto il mouse
+    family.onChange = [this] { commitFonts(); };
+    size.onValueChange = [this] { commitFonts(); };
+    addAndMakeVisible (family); addAndMakeVisible (size);
     selector = std::make_unique<Selector>();
     selector->addChangeListener (this);
     resetBtn.onClick = [this] { loadBase(); };
@@ -144,15 +159,27 @@ void ThemeEditor::commit()
     ThemeManager::saveCustom (work);   // salva, applica e seleziona il tema "Personalizzato"
 }
 
+void ThemeEditor::commitFonts()
+{
+    const auto name = family.getSelectedId() <= 1 ? juce::String() : family.getText();
+    const int percent = juce::roundToInt (size.getValue());
+    settings().setValue ("ui.font", name);
+    settings().setValue ("ui.fontScale", percent);
+    settings().saveIfNeeded();
+    theme::applyFonts (name, (float) percent / 100.0f);
+}
+
 void ThemeEditor::resized()
 {
     auto r = getLocalBounds().reduced (16);
     auto row = [&r] (juce::Label& l, juce::Component& c, int h = 26)
     {
-        l.setBounds (r.removeFromTop (16));
+        l.setBounds (r.removeFromTop (18));
         c.setBounds (r.removeFromTop (h));
         r.removeFromTop (8);
     };
+    row (famLbl, family, 26); row (sizeLbl, size, 22);
+    r.removeFromTop (6);
     row (baseLbl, base, 26);
     row (hueLbl, hue, 22); row (satLbl, sat, 22); row (lumLbl, lum, 22);
     r.removeFromTop (6);

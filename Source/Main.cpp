@@ -4807,6 +4807,19 @@ private:
         expect (colors.size() == 9 && colors.at ("col_mixerbg") == 3355443 && colors.count ("ui_img") == 0, "tema Reaper: legge solo la sezione [color theme] (" + juce::String ((int) colors.size()) + " chiavi)");
 
         {
+            // testi: grandezza e carattere scelti dall'utente
+            namespace th = fc::theme;
+            juce::Label own, plain;
+            own.setFont (th::font (12.0f));
+            th::applyFonts ("Courier New", 1.25f);
+            th::rescaleTexts (own, 1.25f);
+            expect (std::abs (th::font (12.0f).getHeight() - 15.0f) < 0.1f && std::abs (own.getFont().getHeight() - 15.0f) < 0.1f, "testi: grandezza 125% sulle etichette nuove e su quelle gia' create");
+            expect (std::abs (th::currentLaf->getLabelFont (own).getHeight() - 15.0f) < 0.1f && std::abs (th::currentLaf->getLabelFont (plain).getHeight() - 18.75f) < 0.1f, "testi: un'etichetta senza font proprio cresce una volta sola");
+            expect (th::font (12.0f).getTypefacePtr()->getName() == "Courier New", "testi: il carattere scelto vale per tutta l'app");
+            th::applyFonts ({}, 1.0f);
+            expect (th::font (12.0f).getHeight() == 12.0f && th::font (12.0f).getTypefacePtr()->getName() != "Courier New", "testi: ritorno ai valori di sistema");
+        }
+        {
             const auto pc = fc::theme::Palette::highContrastColour();
             expect (rp::contrastRatio (pc.text, pc.panel) >= 12.0f && rp::contrastRatio (pc.dim, pc.panel) >= 7.0f && rp::contrastRatio (pc.text, pc.panelHi) >= 7.0f
                         && rp::contrastRatio (pc.border, pc.panel) >= 7.0f && rp::contrastRatio (pc.accent, pc.panel) >= 4.5f && rp::contrastRatio (pc.green, pc.lane) >= 7.0f,
@@ -4825,7 +4838,7 @@ private:
             if (const auto snap = juce::SystemStats::getEnvironmentVariable ("ADR_SNAPSHOT_THEMEEDIT", {}); snap.isNotEmpty())   // finestra dei colori del tema su file
             {
                 fc::ThemeEditor ed;
-                ed.setSize (440, 640);
+                ed.setSize (440, 740);
                 auto img = ed.createComponentSnapshot (ed.getLocalBounds(), true, 1.0f);
                 juce::File (snap).deleteFile();
                 if (auto os = juce::File (snap).createOutputStream()) juce::PNGImageFormat().writeImageToStream (img, *os);
@@ -5552,7 +5565,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.67.3"; }
+    const juce::String getApplicationVersion() override { return "2.68.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

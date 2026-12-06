@@ -55,7 +55,7 @@ private:
                      gainBtn { TRANS ("GUADAGNO") }, normBtn { TRANS ("NORMALIZZA") }, fadeInBtn { TRANS ("FADE IN") }, fadeOutBtn { TRANS ("FADE OUT") },
                      hitBtn { TRANS ("ATTACCHI") }, sliceBtn { TRANS ("DIVIDI") },
                      silBtn { TRANS ("SILENZIO") }, revBtn { TRANS ("REVERSE") }, invBtn { TRANS ("INVERTI") }, dcBtn { TRANS ("TOGLI DC") };
-    juce::TextEditor gainEd;
+    theme::TextBox gainEd;
     juce::Slider hitSens { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     std::vector<int64_t> hits;   // punti di attacco (campioni dall'inizio del clip) quando sono mostrati
     void findHits();

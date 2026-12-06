@@ -24,7 +24,7 @@ private:
     juce::Label tcLbl, startLbl, preLbl, postLbl, beepLbl, sizeLbl, nameLbl, hint;
     juce::Slider dialogueSize { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
     juce::ComboBox tcFormat, beeps;
-    juce::TextEditor start, preRoll, postRoll, naming;
+    theme::TextBox start, preRoll, postRoll, naming;
     juce::ToggleButton ovNumber { TRANS ("Numero") }, ovChar { TRANS ("Personaggio") }, ovScene { TRANS ("Scena") }, ovTc { TRANS ("Timecode") }, ovLine { TRANS ("Battuta") };
     juce::Label ovLbl;
     juce::ToggleButton rulerTc { TRANS ("Il righello mostra il timecode") }, streamer { TRANS ("Streamer visivo sul video (ADR)") };

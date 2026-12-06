@@ -29,7 +29,10 @@ private:
     theme::Palette work, initial;   // initial: il tema com'era all'apertura della finestra
     float lastHue = 0.0f, lastSat = 1.0f, lastLum = 0.0f;
     bool loading = true;
-    juce::Label baseLbl, roleLbl, hueLbl, satLbl, lumLbl;
+    juce::Label baseLbl, roleLbl, hueLbl, satLbl, lumLbl, famLbl, sizeLbl;
+    juce::ComboBox family;
+    juce::Slider size;
+    void commitFonts();
     juce::ComboBox base, role;
     juce::Slider hue, sat, lum;
     std::unique_ptr<Selector> selector;

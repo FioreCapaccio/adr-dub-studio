@@ -29,7 +29,7 @@ private:
     int waiting = 0;
     bool proceeded = false;
     juce::Label title, status, idLabel, msg;
-    juce::TextEditor idBox;
+    theme::TextBox idBox;
     juce::TextButton copyBtn { TRANS ("Copia") }, importBtn { TRANS ("Importa licenza (.lic)...") }, pasteBtn { TRANS ("Incolla la chiave") },
                      termsBtn { TRANS ("Condizioni d'uso...") }, quitBtn { TRANS ("Esci") }, continueBtn { TRANS ("Continua") },
                      buyBtn { TRANS ("Acquista la licenza (49 euro)...") };
@@ -45,7 +45,7 @@ public:
     void resized() override;
 
 private:
-    juce::TextEditor text;
+    theme::TextBox text;
     juce::TextButton accept { TRANS ("Accetto") }, reject { TRANS ("Non accetto") }, close { TRANS ("Chiudi") };
     bool ask;
 };

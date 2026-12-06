@@ -100,6 +100,7 @@ void ThemeManager::saveCustom (const theme::Palette& p)
 
 void ThemeManager::applySaved()
 {
+    theme::applyFonts (settings().getValue ("ui.font", ""), (float) settings().getIntValue ("ui.fontScale", 100) / 100.0f);
     const auto id = currentId();
     if (id != "dark" && ! select (id)) settings().setValue ("theme", "dark");
 }

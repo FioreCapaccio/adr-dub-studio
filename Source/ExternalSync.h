@@ -85,7 +85,7 @@ private:
     Sync& sync;
     juce::Label deviceLbl, offsetLbl, status, hint;
     juce::ComboBox devices;
-    juce::TextEditor offset;
+    theme::TextBox offset;
     juce::ToggleButton enable { TRANS ("Aggancia il trasporto al timecode MTC") };
     juce::Array<juce::MidiDeviceInfo> infos;
     bool loading = true;

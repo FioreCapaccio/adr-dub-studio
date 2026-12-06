@@ -51,15 +51,23 @@ inline juce::Colour trackPalette[] = {
 };
 constexpr int numPaletteColours = 8;
 
+// carattere e grandezza dei testi scelti dall'utente (applyFonts)
+inline float fontScale = 1.0f;
+// il centesimo in piu' distingue un'altezza gia' scalata dal 15 esatto delle etichette senza font proprio (vedi getLabelFont)
+inline float scaled (float h) { return fontScale == 1.0f ? h : h * fontScale + 0.01f; }
+
 inline juce::Font font (float h, bool bold = false)
 {
-    return juce::Font (juce::FontOptions (h, bold ? juce::Font::bold : juce::Font::plain));
+    return juce::Font (juce::FontOptions (scaled (h), bold ? juce::Font::bold : juce::Font::plain));
 }
 
 inline juce::Font mono (float h)
 {
-    return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), h, juce::Font::bold));
+    return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), scaled (h), juce::Font::bold));
 }
+
+/** Casella di testo che segue la grandezza scelta (quella di JUCE nasce con un 14 fisso). */
+struct TextBox : juce::TextEditor { TextBox() { setFont (font (14.0f)); } };
 
 /** Modulo in stile console: corpo grigio squadrato, con una barra-titolo scura alta headH in cima (0 = senza). */
 inline void drawConsoleModule (juce::Graphics& g, juce::Rectangle<float> b, float headH)
@@ -354,6 +362,50 @@ public:
     juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override
     {
         return font (juce::jmin (12.0f, (float) buttonHeight * 0.36f), true);
+    }
+
+    // --- testi che JUCE disegna con misure proprie: seguono la grandezza scelta
+    static juce::Font grow (juce::Font f) { return f.withHeight (scaled (f.getHeight())); }
+    juce::Font getLabelFont (juce::Label& l) override { const auto f = l.getFont(); return f.getHeight() == 15.0f ? grow (f) : f; }   // 15 = etichetta senza font proprio
+    juce::Font getPopupMenuFont() override { return grow (LookAndFeel_V4::getPopupMenuFont()); }
+    juce::Font getComboBoxFont (juce::ComboBox& b) override { return grow (LookAndFeel_V4::getComboBoxFont (b)); }
+    juce::Font getSliderPopupFont (juce::Slider& s) override { return grow (LookAndFeel_V4::getSliderPopupFont (s)); }
+    juce::Font getAlertWindowTitleFont() override { return grow (LookAndFeel_V4::getAlertWindowTitleFont()); }
+    juce::Font getAlertWindowMessageFont() override { return grow (LookAndFeel_V4::getAlertWindowMessageFont()); }
+    juce::Font getAlertWindowFont() override { return grow (LookAndFeel_V4::getAlertWindowFont()); }
+
+    void drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool over, bool down) override
+    {
+        const float size = juce::jmin (scaled (15.0f), (float) b.getHeight() * 0.85f), tick = juce::jmin (size * 1.1f, (float) b.getHeight() - 2.0f);
+        drawTickBox (g, b, 4.0f, ((float) b.getHeight() - tick) * 0.5f, tick, tick, b.getToggleState(), b.isEnabled(), over, down);
+        g.setColour (b.findColour (juce::ToggleButton::textColourId).withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.5f));
+        g.setFont (juce::FontOptions (size));
+        g.drawFittedText (b.getButtonText(), b.getLocalBounds().withTrimmedLeft (juce::roundToInt (tick) + 10).withTrimmedRight (2), juce::Justification::centredLeft, 10);
+    }
+
+    static juce::TextLayout tooltipLayout (const juce::String& tip, juce::Colour c)
+    {
+        juce::AttributedString s;
+        s.setJustification (juce::Justification::centred);
+        s.append (tip, font (13.0f, true), c);
+        juce::TextLayout t;
+        t.createLayoutWithBalancedLineLengths (s, 400.0f * fontScale);
+        return t;
+    }
+    juce::Rectangle<int> getTooltipBounds (const juce::String& tip, juce::Point<int> pos, juce::Rectangle<int> parent) override
+    {
+        const auto t = tooltipLayout (tip, juce::Colours::black);
+        const int w = (int) (t.getWidth() + 14.0f), h = (int) (t.getHeight() + 6.0f);
+        return juce::Rectangle<int> (pos.x > parent.getCentreX() ? pos.x - (w + 12) : pos.x + 24, pos.y > parent.getCentreY() ? pos.y - (h + 6) : pos.y + 6, w, h).constrainedWithin (parent);
+    }
+    void drawTooltip (juce::Graphics& g, const juce::String& tip, int width, int height) override
+    {
+        const juce::Rectangle<float> r (0.0f, 0.0f, (float) width, (float) height);
+        g.setColour (findColour (juce::TooltipWindow::backgroundColourId));
+        g.fillRoundedRectangle (r, 5.0f);
+        g.setColour (findColour (juce::TooltipWindow::outlineColourId));
+        g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
+        tooltipLayout (tip, findColour (juce::TooltipWindow::textColourId)).draw (g, r);
     }
 
     // --- barre di scorrimento ----------------------------------------------
@@ -668,6 +720,36 @@ inline void apply (const Palette& p)
         {
             retheme (*c, oldT, newT);
             c->sendLookAndFeelChange();
+            c->repaint();
+        }
+}
+
+/** Riscala i testi gia' creati: etichette e caselle tengono il font con cui sono nate. */
+inline void rescaleTexts (juce::Component& c, float ratio)
+{
+    if (auto* l = dynamic_cast<juce::Label*> (&c))
+    {
+        if (l->getFont().getHeight() != 15.0f) l->setFont (l->getFont().withHeight (l->getFont().getHeight() * ratio + 0.01f));   // mai 15 esatto: vedi scaled()
+    }
+    else if (auto* e = dynamic_cast<juce::TextEditor*> (&c))
+        e->applyFontToAllText (e->getFont().withHeight (e->getFont().getHeight() * ratio));
+    for (auto* child : c.getChildren()) rescaleTexts (*child, ratio);
+}
+
+/** Carattere (vuoto = quello di sistema) e grandezza (1 = normale) di tutti i testi. I timecode restano a spaziatura fissa. */
+inline void applyFonts (const juce::String& family, float scale)
+{
+    scale = juce::jlimit (0.8f, 1.4f, scale);
+    const float ratio = scale / fontScale;
+    fontScale = scale;
+    juce::LookAndFeel::getDefaultLookAndFeel().setDefaultSansSerifTypefaceName (family);
+    auto& desktop = juce::Desktop::getInstance();
+    for (int i = 0; i < desktop.getNumComponents(); ++i)
+        if (auto* c = desktop.getComponent (i))
+        {
+            if (ratio != 1.0f) rescaleTexts (*c, ratio);
+            c->sendLookAndFeelChange();
+            c->resized();
             c->repaint();
         }
 }

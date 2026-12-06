@@ -23,7 +23,7 @@ private:
     std::function<void (const Values&)> accept;
     juce::Label info, whatLbl, tcLbl, startLbl, durLbl;
     juce::ComboBox what, tcFormat;   // what: 1 solo cue, 2 cue e marker, 3 solo marker
-    juce::TextEditor start, duration;
+    theme::TextBox start, duration;
     juce::ToggleButton replace { TRANS ("Sostituisci i cue esistenti") },
                        characterTracks { TRANS ("Crea una traccia Dialoghi per ogni personaggio") };
     juce::TextButton okBtn { TRANS ("Importa") }, cancelBtn { TRANS ("Annulla") };
@@ -112,7 +112,7 @@ private:
     juce::ToggleButton approveTakeTog { TRANS ("APPROVATO") };
     juce::Label lblRate;
     juce::Label lblChar, lblScene, lblReel, lblIn, lblOut, lblStatus, lblDialogue, lblNotes, lblTrack, lblTakes;
-    juce::TextEditor edChar, edScene, edReel, edIn, edOut, edDialogue, edNotes;
+    theme::TextBox edChar, edScene, edReel, edIn, edOut, edDialogue, edNotes;
     juce::ComboBox cbStatus, cbTrack, cbFilter, cbStatusFilter;
     int statusFilter = -1;             // -1 = tutti gli stati; altrimenti solo i cue in quello stato (ADR Required = da registrare)
     juce::Label lblFilter, lblCount;

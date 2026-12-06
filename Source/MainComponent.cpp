@@ -1350,7 +1350,7 @@ void MainComponent::showShortcuts()
          "  Alt + rotella                                   altezza delle tracce\n"
          "  Clic destro su clip, traccia, marker            menu contestuale\n");
 
-    auto* ed = new juce::TextEditor();
+    auto* ed = new theme::TextBox();
     ed->setMultiLine (true);
     ed->setReadOnly (true);
     ed->setFont (mono (12.0f));
@@ -2240,7 +2240,7 @@ bool MainComponent::perform (const InvocationInfo& info)
                     void resized() override { ed.setBounds (getLocalBounds().reduced (8)); }
                     void paint (juce::Graphics& g) override { g.fillAll (panel); }
                     Project& project;
-                    juce::TextEditor ed;
+                    theme::TextBox ed;
                 };
                 struct Win : public juce::DocumentWindow
                 {
@@ -2518,7 +2518,7 @@ juce::PopupMenu MainComponent::buildThemeMenu()
         addAction (sub, t.name, current == t.id, [id = t.id] { ThemeManager::select (id); });
 
     sub.addSeparator();
-    addAction (sub, TRANS ("Colori del tema..."), false, [this] { toggleThemeEditor(); });
+    addAction (sub, TRANS ("Colori e testi..."), false, [this] { toggleThemeEditor(); });
     return sub;
 }
 
@@ -2526,14 +2526,14 @@ void MainComponent::toggleThemeEditor()
 {
     if (themeWindow != nullptr) { themeWindow->toFront (true); return; }
     juce::Component::SafePointer<MainComponent> safe (this);
-    themeWindow = std::make_unique<BoothWindow> (TRANS ("Colori del tema - ADR Dub Studio"), [safe]
+    themeWindow = std::make_unique<BoothWindow> (TRANS ("Colori e testi - ADR Dub Studio"), [safe]
     {
         juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->themeWindow.reset(); });
     });
     themeWindow->setContentOwned (new ThemeEditor(), false);
     themeWindow->setResizable (false, false);
-    themeWindow->setSize (440, 640);
-    themeWindow->centreAroundComponent (this, 440, 640);
+    themeWindow->setSize (440, 740);
+    themeWindow->centreAroundComponent (this, 440, 740);
     themeWindow->setVisible (true);
 }
 
@@ -3330,7 +3330,7 @@ private:
     juce::File oldFile, newFile;
     std::shared_ptr<juce::FileChooser> chooser;
     juce::Label oldLbl, newLbl;
-    juce::TextEditor oldPath, newPath, report;
+    theme::TextBox oldPath, newPath, report;
     juce::TextButton oldBtn { TRANS ("Scegli...") }, newBtn { TRANS ("Scegli...") }, previewBtn { TRANS ("Anteprima") }, applyBtn { TRANS ("Applica") }, closeBtn { TRANS ("Chiudi") };
     juce::ToggleButton markers { TRANS ("Aggiungi un marker sul materiale nuovo (senza audio)") }, saveVersion { TRANS ("Salva prima una versione della sessione (consigliato)") };
 };
