@@ -111,7 +111,9 @@ juce::String Surface::open (const juce::String& id)
 void Surface::handleIncomingMidiMessage (juce::MidiInput* src, const juce::MidiMessage& m)
 {
     auto e = decode (m);
-    const bool second2 = e.kind == Event::None && m.isController() && SecondBank::handles (m.getControllerNumber());
+    // Mute 9-12 sono i CC 0x14-0x17, gli stessi delle manopole 5-8 del primo banco: le manopole mandano scatti relativi, mai 0x7F o 0, i tasti solo quelli
+    const bool muteCc = m.isController() && m.getControllerNumber() >= 0x14 && m.getControllerNumber() <= 0x17 && (m.getControllerValue() == 0x7F || m.getControllerValue() == 0);
+    const bool second2 = (e.kind == Event::None || muteCc) && m.isController() && SecondBank::handles (m.getControllerNumber());
     if (e.kind == Event::None && ! second2) return;
     {
         // il mixer ripete gli stessi messaggi su due porte (Master e Private): con "tutti gli ingressi" un tasto verrebbe contato due volte e si annullerebbe
