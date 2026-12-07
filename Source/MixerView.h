@@ -45,14 +45,26 @@ public:
     std::function<void (const juce::MouseEvent&)> onMouse;
 
     void setSlot (std::shared_ptr<InsertSlot> s) { slot = std::move (s); repaint(); }
+    const std::shared_ptr<InsertSlot>& getSlot() const noexcept { return slot; }
     void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent& e) override { if (onMouse) onMouse (e); }
+    // il clic vale al rilascio, cosi' trascinando l'effetto non si apre il suo editor
+    void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu() && onMouse) onMouse (e); }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (! e.mods.isPopupMenu() && ! e.mouseWasDraggedSinceMouseDown() && contains (e.getPosition()) && onMouse) onMouse (e);
+    }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (slot == nullptr || e.mods.isPopupMenu() || e.getDistanceFromDragStart() < 5) return;
+        if (auto* box = juce::DragAndDropContainer::findParentDragContainerFor (this); box != nullptr && ! box->isDragAndDropActive())
+            box->startDragging ("insert", this);
+    }
 
 private:
     std::shared_ptr<InsertSlot> slot;
 };
 
-class ChannelStrip : public juce::Component
+class ChannelStrip : public juce::Component, public juce::DragAndDropTarget
 {
 public:
     ChannelStrip (Project&, PluginHost&, std::shared_ptr<TrackLive>, int trackId, bool isMaster, bool isAux = false);
@@ -60,6 +72,13 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+
+    // trascinare un effetto su un altro canale lo sposta; con Maiusc lo copia
+    bool isInterestedInDragSource (const SourceDetails& d) override { return d.description == "insert"; }
+    void itemDragMove (const SourceDetails& d) override { showDrop (insertAtPoint (d.localPosition)); }
+    void itemDragExit (const SourceDetails&) override { showDrop (-1); }
+    void itemDropped (const SourceDetails&) override;
+    void paintOverChildren (juce::Graphics&) override;
 
     void setInfo (const juce::String& n, juce::Colour c, bool selected);
     void setBadge (const juce::Image& image, int icon);   // icona o immagine della traccia (accanto al nome)
@@ -79,6 +98,9 @@ public:
 private:
     void refreshInserts();
     void onInsert (int index, const juce::MouseEvent&);
+    int insertAtPoint (juce::Point<int>) const;   // lo slot sotto il punto, o il primo libero
+    void showDrop (int index) { if (index != dropSlot) { dropSlot = index; repaint(); } }
+    int dropSlot = -1;
 
     Project& project;
     PluginHost& host;
@@ -133,7 +155,7 @@ private:
     juce::Rectangle<int> bigBox, barBox;
 };
 
-class MixerView : public juce::Component, public juce::ChangeListener, public juce::Timer
+class MixerView : public juce::Component, public juce::ChangeListener, public juce::Timer, public juce::DragAndDropContainer
 {
 public:
     static inline int stripW = 108;   // larghezza di una striscia: cambia con il layout (Vista > Layout)

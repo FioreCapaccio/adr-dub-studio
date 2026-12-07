@@ -3472,7 +3472,123 @@ private:
             expect (joinProject->getSession().playEnd() == 105 * 48000 && joinProject->getSession().endSample() == 4 * 48000,
                     "riproduzione: non si ferma 1 s dopo l'ultimo clip se piu' avanti ci sono cue o video");
             dir.deleteRecursively();
-            next();
+            stepClipFx (next);
+        });
+    }
+
+    // effetti su un solo spezzone
+    void stepClipFx (std::function<void()> next)
+    {
+        using FX = fc::BuiltinFx;
+        const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("selftest_clipfx");
+        dir.deleteRecursively();
+        dir.createDirectory();
+        const auto src = dir.getChildFile ("tono.wav");
+        {
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::FileOutputStream> os (src.createOutputStream());
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), 48000.0, 1, 24, {}, 0));
+            if (w != nullptr)
+            {
+                os.release();
+                juce::AudioBuffer<float> b (1, 20 * 48000);
+                for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 100.0 * i / 48000.0));
+                w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+        }
+        juce::String e;
+        auto asset = fc::loadAsset (formats, src, 48000.0, e);
+
+        {   // la latenza (qui lo STFT dell'EQ a curva, piatto) non sposta l'audio
+            FX eq (FX::CurveEq);
+            juce::AudioBuffer<float> b (2, 48000);
+            for (int c = 0; c < 2; ++c) b.copyFrom (c, 0, asset->audio, 0, 0, 48000);
+            fc::renderThrough ({ &eq }, b, 48000.0);
+            float diff = 0.0f;
+            for (int i = 4096; i < 44000; ++i) diff = juce::jmax (diff, std::abs (b.getSample (0, i) - asset->audio.getSample (0, i)));
+            expect (diff < 0.01f, "spezzone: la latenza dell'effetto e' compensata (scarto " + juce::String (diff, 4) + ")");
+        }
+
+        joinProject = std::make_unique<fc::Project> (formats, 48000.0);
+        joinProject->newSession (false);
+        joinProject->addTrack();
+        fc::Clip a;
+        a.id = 1; a.asset = asset; a.start = 0; a.offset = 8 * 48000; a.length = 2 * 48000;
+        a.env = { { 9 * 48000, -3.0f } };
+        a.syncPoint = 9 * 48000;
+        joinProject->edit().tracks[0].clips = { a };
+
+        auto itemOf = [] (FX::Kind k, const char* param, float value)
+        {
+            FX fx (k);
+            if (auto* p = fx.param (param)) p->setValueNotifyingHost (p->convertTo0to1 (value));
+            juce::MemoryBlock mb;
+            fx.getStateInformation (mb);
+            const auto d = FX::describe (k);
+            return fc::ClipFx::Item { d.name, d.createXml()->toString(), mb.toBase64Encoding() };
+        };
+        auto apply = [this, dir] (std::vector<fc::ClipFx::Item> items, std::function<void (juce::String)> done)
+        {
+            host.createChain (items, [this, items, dir, done] (std::vector<std::shared_ptr<fc::InsertSlot>> chain)
+            {
+                joinProject->setClipEffects (1, items, std::move (chain), dir, done);
+            });
+        };
+        auto clip = [this] () -> const fc::Clip& { return joinProject->getSession().tracks[0].clips[0]; };
+
+        apply ({ itemOf (FX::Filter, "hp", 2000.0f) }, [=, this] (juce::String err)
+        {
+            const auto& c = clip();
+            const auto* fx = c.effects();
+            expect (err.isEmpty() && fx != nullptr && fx->dry == asset && c.offset == 5 * 48000 && c.length == 2 * 48000 && c.asset->numChannels() == 1
+                        && c.asset->length() == 12 * 48000 && c.asset->audio.getRMSLevel (0, (int) c.offset, (int) c.length) < 0.02f
+                        && c.env.size() == 1 && c.env[0].pos == 6 * 48000 && c.syncPoint == 6 * 48000,
+                    "spezzone: l'effetto va in un file nuovo con 5 s di margine, inviluppo e punto di sincronia restano al loro posto " + err);
+            joinProject->undo();
+            expect (clip().asset == asset && clip().effects() == nullptr && clip().offset == 8 * 48000, "spezzone: un solo passo di undo");
+            joinProject->redo();
+
+            apply ({}, [=, this] (juce::String err2)
+            {
+                const auto& r = clip();
+                expect (err2.isEmpty() && r.asset == asset && r.offset == 8 * 48000 && r.length == 2 * 48000 && r.env[0].pos == 9 * 48000 && r.syncPoint == 9 * 48000,
+                        "spezzone: togliendo gli effetti torna l'originale " + err2);
+
+                fc::Clip after = r;   // un altro spezzone 1 s dopo: la coda del riverbero si ferma li'
+                after.id = 2; after.start = 3 * 48000;
+                joinProject->edit().tracks[0].clips.push_back (after);
+                apply ({ itemOf (FX::Reverb, "mix", 60.0f) }, [=, this] (juce::String err3)
+                {
+                    const auto& w = clip();
+                    expect (err3.isEmpty() && w.effects() != nullptr && w.offset == 0 && w.length == 3 * 48000 && w.asset->length() == 6 * 48000
+                                && w.asset->audio.getRMSLevel (0, 2 * 48000, 24000) > 0.001f,
+                            "spezzone: la coda dell'effetto si sente fin dove c'e' spazio " + err3);
+
+                    const auto file = dir.getChildFile ("s.adrproj");
+                    juce::String se;
+                    expect (joinProject->save (file, se), "spezzone: sessione salvata " + se);
+                    joinProject->loadSession (file, [=, this] (juce::String le)
+                    {
+                        const auto& l = clip();
+                        const auto* lf = l.effects();
+                        expect (lf != nullptr && lf->items.size() == 1 && lf->items[0].name == FX::describe (FX::Reverb).name && ! lf->dry->offline
+                                    && lf->dryOffset == 8 * 48000 && lf->body == 2 * 48000,
+                                "spezzone: salvando e riaprendo gli effetti si possono ancora togliere " + le);
+                        const auto folder = dir.getChildFile ("pacco");
+                        joinProject->saveToFolder (folder, [=, this] (juce::String pe)
+                        {
+                            expect (pe.isEmpty() && clip().effects() != nullptr && clip().effects()->dry->file.isAChildOf (folder),
+                                    "spezzone: salvando tutto nella cartella ci va anche l'originale " + pe);
+                            apply ({}, [=, this] (juce::String)
+                            {
+                                expect (clip().length == 2 * 48000 && clip().offset == 8 * 48000, "spezzone: tolta la coda torna la durata di prima");
+                                dir.deleteRecursively();
+                                next();
+                            });
+                        });
+                    });
+                });
+            });
         });
     }
 
@@ -5051,6 +5167,39 @@ private:
                     "host: effetto integrato inserito nella catena e pronto");
         }
 
+        // trascinamento nel mixer: spostare porta lo stesso effetto, Maiusc ne mette una copia con le sue regolazioni
+        {
+            auto a = std::make_shared<fc::TrackLive>(), b = std::make_shared<fc::TrackLive>();
+            host.addBuiltin (a, FX::Gate);
+            host.addBuiltin (a, FX::Filter);
+            host.addBuiltin (b, FX::Delay);
+            auto names = [] (const std::shared_ptr<fc::TrackLive>& l)
+            {
+                juce::StringArray n;
+                if (auto c = l->getChain()) for (auto& sl : c->slots) n.add (sl->desc.fileOrIdentifier.fromFirstOccurrenceOf (":", false, false));
+                return n.joinIntoString (",");
+            };
+            auto filter = a->getChain()->slots[1];
+            auto* hp = dynamic_cast<FX*> (filter->plugin.get())->param ("hp");
+            hp->setValueNotifyingHost (hp->convertTo0to1 (700.0f));
+            filter->bypass = true;
+            host.transferSlot (a, filter, b, 0, false);
+            expect (names (a) == "gate" && names (b) == "filter,delay" && b->getChain()->slots[0] == filter,
+                    "mixer: trascinando l'effetto passa all'altro canale (" + names (a) + " | " + names (b) + ")");
+            host.transferSlot (b, filter, a, 4, true);
+            const auto twin = a->getChain()->slots.back();
+            auto* twinFx = dynamic_cast<FX*> (twin->plugin.get());
+            expect (names (a) == "gate,filter" && names (b) == "filter,delay" && twin != filter && twin->bypass.load()
+                        && twinFx != nullptr && std::abs (twinFx->param ("hp")->convertFrom0to1 (twinFx->param ("hp")->getValue()) - 700.0f) < 2.0f,
+                    "mixer: con Maiusc si copia, con regolazioni e bypass");
+            host.transferSlot (b, filter, b, 1, false);
+            expect (names (b) == "delay,filter", "mixer: nello stesso canale il trascinamento riordina");
+            host.addBuiltin (a, FX::Gate);
+            host.addBuiltin (a, FX::Gate);
+            host.transferSlot (b, filter, a, 0, false);
+            expect (names (a) == "gate,filter,gate,gate" && names (b) == "delay,filter", "mixer: un canale con 4 effetti non ne accetta altri");
+        }
+
         // pitch voce: una vocale sintetica (impulsi in una risonanza a 900 Hz) deve cambiare tono lasciando la risonanza dov'e'
         {
             std::vector<float> vowel ((size_t) (sr * 2.0));
@@ -5958,7 +6107,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.69.0"; }
+    const juce::String getApplicationVersion() override { return "2.70.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

@@ -68,6 +68,8 @@ public:
     PluginBrowser (juce::Array<juce::File> vst3Files, Callbacks, PreviewSource = {}, juce::AudioDeviceManager* = nullptr);
     ~PluginBrowser() override;
     void stopListening();
+    /** Effetti sul singolo spezzone: il tasto diventa Applica e, in modifica, si parte dall'effetto con le sue regolazioni. */
+    void forClip (const BuiltinFx::Kind* editing = nullptr, const juce::String& stateB64 = {});
     /** Per la prova: seleziona un effetto integrato, quello in anteprima, e il tasto Aggiungi. */
     void select (BuiltinFx::Kind);
     BuiltinFx* previewed() const noexcept { return previewFx.get(); }
@@ -117,7 +119,7 @@ private:
     std::unique_ptr<BuiltinEditor> previewEditor;   // dopo previewFx: si distrugge prima
     std::atomic<bool> previewBypass { false };
     FxPreviewPlayer player;
-    bool listening = false;
+    bool listening = false, clipMode = false;
     juce::TextButton listenButton { TRANS ("ASCOLTA") };
     juce::Label listenInfo;
     juce::Rectangle<int> previewArea;

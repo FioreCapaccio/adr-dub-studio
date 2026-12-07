@@ -505,7 +505,8 @@ void ChannelStrip::refreshInserts()
                                       ? TRANS ("\nLatenza: ") + juce::String (slot->plugin->getLatencySamples()) + TRANS (" campioni (")
                                             + juce::String (slot->plugin->getLatencySamples() * 1000.0 / juce::jmax (1.0, project.getSampleRate()), 1) + TRANS (" ms), compensata")
                                       : juce::String())
-                               + TRANS ("\nClic: apre l'editor.  Clic destro: bypass, sposta, rimuovi");
+                               + TRANS ("\nClic: apre l'editor.  Clic destro: bypass, sposta, rimuovi")
+                               + TRANS ("\nTrascina su un altro canale per spostarlo (Maiusc: lo copia)");
         inserts[i].setTooltip (tip);
     }
 }
@@ -544,6 +545,32 @@ void ChannelStrip::onInsert (int index, const juce::MouseEvent& e)
         else if (r == 4) h.moveSlot (l, index, +1);
         else if (r == 5) h.removeSlot (l, index);
     });
+}
+
+int ChannelStrip::insertAtPoint (juce::Point<int> p) const
+{
+    for (int i = 0; i < (int) inserts.size(); ++i)
+        if (inserts[(size_t) i].isVisible() && inserts[(size_t) i].getBounds().contains (p)) return i;
+    const auto chain = live->getChain();
+    return juce::jmin ((int) inserts.size() - 1, chain != nullptr ? (int) chain->slots.size() : 0);
+}
+
+void ChannelStrip::itemDropped (const SourceDetails& d)
+{
+    const int at = insertAtPoint (d.localPosition);
+    showDrop (-1);
+    auto* button = dynamic_cast<InsertButton*> (d.sourceComponent.get());
+    auto* from = button != nullptr ? button->findParentComponentOfClass<ChannelStrip>() : nullptr;
+    if (from != nullptr)
+        host.transferSlot (from->live, button->getSlot(), live, at, juce::ModifierKeys::currentModifiers.isShiftDown());
+}
+
+void ChannelStrip::paintOverChildren (juce::Graphics& g)
+{
+    if (dropSlot < 0) return;
+    g.setColour (yellow);
+    if (inserts[(size_t) dropSlot].isVisible()) g.drawRect (inserts[(size_t) dropSlot].getBounds(), 2);
+    else g.drawRect (getLocalBounds(), 2);   // inserti nascosti (mixer basso): si evidenzia il canale
 }
 
 void ChannelStrip::showAutomatedVolume (float db)

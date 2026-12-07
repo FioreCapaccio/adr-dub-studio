@@ -895,7 +895,7 @@ void TimelineView::drawClip (juce::Graphics& g, const Track& t, int ti, const Cl
     g.fillRect (head);
     g.setColour (juce::Colours::black.withAlpha (0.82f));
     g.setFont (font (11.0f, true));
-    const juce::String label = (c.cueId != 0 ? "T" + juce::String (c.takeNo) + "  " : juce::String()) + (c.name.isNotEmpty() ? c.name : c.asset->name) + (std::abs (c.gainDb) > 0.05f ? "   " + juce::String (c.gainDb, 1) + " dB" : juce::String())
+    const juce::String label = juce::String (c.effects() != nullptr ? "FX  " : "") + (c.cueId != 0 ? "T" + juce::String (c.takeNo) + "  " : juce::String()) + (c.name.isNotEmpty() ? c.name : c.asset->name) + (std::abs (c.gainDb) > 0.05f ? "   " + juce::String (c.gainDb, 1) + " dB" : juce::String())
                              + (c.id == warpClipId ? "     " + TRANS ("WARP: Invio = applica, Esc = annulla, Alt + clic su un punto = elimina") : juce::String())
                              + (preview ? "     STRETCH " + juce::String (100.0 * (double) stretchLen / (double) juce::jmax<int64_t> (1, stretchOrigLen), 1) + " %   " + juce::String ((double) stretchLen / project.getSampleRate(), 2) + " s" : juce::String());
     auto labelBox = head.toNearestInt().withTrimmedLeft (7).withTrimmedRight (4);
@@ -3401,6 +3401,21 @@ void TimelineView::showClipMenu (int64_t clipId)
         m.addItem (50, several ? TRANS ("Esporta i clip selezionati...") : (cl != nullptr && cl->cueId != 0 ? TRANS ("Esporta questa take...") : TRANS ("Esporta questo clip...")));
         m.addItem (51, several ? TRANS ("Esporta i file originali...") : TRANS ("Esporta file originale..."));
     }
+    if (auto* cl = project.findClip (clipId))
+    {
+        juce::PopupMenu fxMenu;
+        fxMenu.addItem (60, TRANS ("Aggiungi effetto..."));
+        if (auto* fx = cl->effects())
+        {
+            fxMenu.addSeparator();
+            const int n = juce::jmin (10, (int) fx->items.size());
+            for (int i = 0; i < n; ++i) fxMenu.addItem (61 + i, TRANS ("Modifica: ") + juce::translate (fx->items[(size_t) i].name) + "...");
+            fxMenu.addSeparator();
+            for (int i = 0; i < n; ++i) fxMenu.addItem (71 + i, TRANS ("Togli: ") + juce::translate (fx->items[(size_t) i].name));
+            fxMenu.addItem (81, TRANS ("Togli tutti gli effetti"));
+        }
+        m.addSubMenu (TRANS ("Effetti sullo spezzone"), fxMenu);
+    }
     m.addItem (12, TRANS ("Unisci i clip selezionati (JOIN)"), project.joinableGroups (project.selection) > 0);
     {
         int ti = -1;
@@ -3434,6 +3449,11 @@ void TimelineView::showClipMenu (int64_t clipId)
         if (safe == nullptr || r == 0) return;
         auto& p = safe->project;
         auto* c = p.findClip (clipId);
+        if (r >= 60 && r <= 81)
+        {
+            if (safe->onClipFxRequest) safe->onClipFxRequest (clipId, r == 60 || r == 81 ? -1 : r >= 71 ? r - 71 : r - 61, r >= 71);
+            return;
+        }
         switch (r)
         {
             case 1: p.splitAt (safe->engine.getPosition()); break;

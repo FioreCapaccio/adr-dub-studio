@@ -442,6 +442,20 @@ void PluginBrowser::select (BuiltinFx::Kind k)
     showPreview (list.getSelectedRow());
 }
 
+void PluginBrowser::forClip (const BuiltinFx::Kind* editing, const juce::String& stateB64)
+{
+    clipMode = true;
+    addButton.setButtonText (TRANS ("Applica"));
+    if (editing == nullptr) return;
+    select (*editing);
+    juce::MemoryBlock mb;
+    if (previewFx == nullptr || ! mb.fromBase64Encoding (stateB64)) return;
+    previewFx->setStateInformation (mb.getData(), (int) mb.getSize());
+    previewEditor = std::make_unique<BuiltinEditor> (*previewFx, previewBypass, std::function<void()>());
+    addAndMakeVisible (*previewEditor);
+    placePreview();
+}
+
 void PluginBrowser::showPreview (int row)
 {
     const bool builtin = juce::isPositiveAndBelow (row, (int) shown.size()) && ! shown[(size_t) row].header && shown[(size_t) row].builtin;
@@ -512,6 +526,8 @@ void PluginBrowser::choose (int row)
     juce::String state;
     if (e.builtin && previewFx != nullptr && previewFx->getKind() == e.kind)
     {
+        // sullo spezzone la riduzione del rumore non si puo' imparare dopo: se manca il profilo si prende dal punto piu' basso
+        if (clipMode && ! source.isEmpty()) { stopListening(); learnFromQuietest (*previewFx, source.audio); }
         juce::MemoryBlock mb;
         previewFx->getStateInformation (mb);
         state = mb.toBase64Encoding();

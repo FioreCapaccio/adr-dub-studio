@@ -199,7 +199,17 @@ void Project::setSampleRate (double newRate)
     for (auto& t : session.tracks)
         for (auto it = t.clips.begin(); it != t.clips.end();)
         {
+            std::shared_ptr<ClipFx> fx;
+            if (it->effects() != nullptr) fx = std::make_shared<ClipFx> (*it->fx);
             if (! remap (it->asset)) { it = t.clips.erase (it); continue; }
+            if (fx != nullptr && remap (fx->dry))
+            {
+                fx->wet = it->asset;
+                fx->dryOffset = (int64_t) std::llround ((double) fx->dryOffset * ratio);
+                fx->body = (int64_t) std::llround ((double) fx->body * ratio);
+                it->fx = fx;
+            }
+            else it->fx = nullptr;
             it->start = (int64_t) std::llround ((double) it->start * ratio);
             it->offset = (int64_t) std::llround ((double) it->offset * ratio);
             it->length = (int64_t) std::llround ((double) it->length * ratio);
@@ -1806,6 +1816,145 @@ void Project::processClips (const std::vector<int64_t>& clipIds, int opInt, doub
 }
 
 //==============================================================================
+// Effetti sul singolo spezzone
+void renderThrough (const std::vector<juce::AudioProcessor*>& procs, juce::AudioBuffer<float>& buf, double rate)
+{
+    constexpr int block = 512;
+    juce::MidiBuffer midi;
+    const int n = buf.getNumSamples();
+    for (auto* p : procs)
+    {
+        p->setNonRealtime (true);
+        p->setRateAndBufferSizeDetails (rate, block);
+        p->prepareToPlay (rate, block);
+        p->reset();
+        const int lat = juce::jmax (0, p->getLatencySamples());
+        juce::AudioBuffer<float> work (2, n + lat);
+        work.clear();
+        for (int c = 0; c < 2; ++c) work.copyFrom (c, 0, buf, c, 0, n);
+        for (int at = 0; at < n + lat; at += block)
+        {
+            juce::AudioBuffer<float> view (work.getArrayOfWritePointers(), 2, at, juce::jmin (block, n + lat - at));
+            p->processBlock (view, midi);
+        }
+        for (int c = 0; c < 2; ++c) buf.copyFrom (c, 0, work, c, lat, n);
+    }
+}
+
+void Project::setClipEffects (int64_t clipId, std::vector<ClipFx::Item> items, std::vector<std::shared_ptr<InsertSlot>> chain,
+                              const juce::File& folder, std::function<void (juce::String)> done)
+{
+    auto fail = [&done] (const juce::String& m) { if (done) done (m); };
+    int ti = -1;
+    auto* c = findClip (clipId, &ti);
+    if (c == nullptr || c->asset == nullptr || session.tracks[(size_t) ti].editLocked()) { fail (TRANS ("Spezzone non modificabile: traccia bloccata o congelata.")); return; }
+
+    const auto old = c->effects() != nullptr ? c->fx : nullptr;
+    const AssetPtr dry = old != nullptr ? old->dry : c->asset;
+    const int64_t shift = old != nullptr ? old->dryOffset : 0;   // da posizioni nell'audio attuale a posizioni nell'originale
+    const int64_t from = shift + c->offset;
+    const int64_t len = juce::jmin (old != nullptr ? juce::jmax<int64_t> (1, juce::jmin (c->offset + c->length, old->body) - c->offset) : c->length, dry->length() - from);
+    if (dry->offline || len <= 0) { fail (TRANS ("File non trovato: ") + dry->file.getFullPathName()); return; }
+
+    if (items.empty())
+    {
+        if (old == nullptr) { fail ({}); return; }
+        beginEdit();
+        c = findClip (clipId);
+        for (auto& p : c->env) p.pos += shift;
+        if (c->syncPoint >= 0) c->syncPoint += shift;
+        c->asset = dry;
+        c->offset = from;
+        c->length = len;
+        c->fx = nullptr;
+        changed();
+        fail ({});
+        return;
+    }
+
+    std::vector<juce::AudioProcessor*> procs;
+    double tailSec = 0.0;
+    for (auto& sl : chain)
+        if (sl != nullptr && sl->plugin != nullptr) { procs.push_back (sl->plugin.get()); tailSec += juce::jmax (0.0, sl->plugin->getTailLengthSeconds()); }
+    if (procs.size() != items.size()) { fail (TRANS ("Impossibile caricare il plug-in.")); return; }
+
+    const double rate = sampleRate;
+    // sotto mezzo secondo non e' una coda udibile (filtri, pitch, riduzione rumore)
+    const int64_t tail = tailSec < 0.5 ? 0 : (int64_t) (juce::jmin (10.0, tailSec) * rate);
+    // senza coda si elaborano anche 5 secondi di margine per lato, cosi' i bordi si possono ancora allungare
+    const int64_t handle = tail > 0 ? 0 : (int64_t) (5.0 * rate);
+    const int64_t pre = juce::jmin (handle, from), post = juce::jmin (handle, dry->length() - from - len);
+    auto fx = std::make_shared<ClipFx>();
+    fx->items = std::move (items);
+    fx->dry = dry;
+    fx->dryOffset = from - pre;
+    fx->body = pre + len + post;
+    const auto source = c->asset;
+    const int64_t oldOffset = c->offset, oldLength = c->length;
+    const auto base = juce::File::createLegalFileName (dry->name);
+    auto* fm = &formats;
+
+    runAsync ([=, this]() -> std::function<void()>
+    {
+        setTask (TRANS ("Applico l'effetto allo spezzone"), 0.2f);
+        juce::AudioBuffer<float> buf (2, (int) (fx->body + tail));
+        buf.clear();
+        const int nch = dry->audio.getNumChannels();
+        for (int ch = 0; ch < 2; ++ch) buf.copyFrom (ch, 0, dry->audio, juce::jmin (ch, nch - 1), (int) fx->dryOffset, (int) fx->body);
+        renderThrough (procs, buf, rate);
+
+        // uno spezzone mono resta mono se l'effetto non ha aperto la stereofonia
+        const bool mono = nch == 1 && std::equal (buf.getReadPointer (0), buf.getReadPointer (0) + buf.getNumSamples(), buf.getReadPointer (1));
+        folder.createDirectory();
+        const auto file = folder.getNonexistentChildFile (base + "_fx", ".wav", false);
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::FileOutputStream> os (file.createOutputStream());
+        std::unique_ptr<juce::AudioFormatWriter> w;
+        if (os != nullptr) w.reset (wav.createWriterFor (os.get(), rate, mono ? 1u : 2u, 32, {}, 0));
+        juce::String err;
+        AssetPtr wet;
+        if (w != nullptr)
+        {
+            os.release();
+            w->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
+            w.reset();
+            wet = loadAsset (*fm, file, rate, err);
+        }
+        if (wet == nullptr && err.isEmpty()) err = TRANS ("Impossibile scrivere ") + file.getFullPathName();
+        setTask ({}, -1.0f);
+
+        return [=, this]
+        {
+            for (auto& sl : chain) retire (sl);   // i plug-in si distruggono sul thread messaggi
+            int t = -1;
+            auto* cl = findClip (clipId, &t);
+            if (wet == nullptr || cl == nullptr || cl->asset != source || cl->offset != oldOffset || cl->length != oldLength)
+            {
+                if (done) done (wet == nullptr ? err : juce::String (TRANS ("Lo spezzone ha subito modifiche durante il calcolo: riprova.")));
+                return;
+            }
+            beginEdit();
+            cl = findClip (clipId);
+            // la coda si sente solo se dopo lo spezzone c'e' spazio libero
+            int64_t room = tail;
+            for (auto& o : session.tracks[(size_t) t].clips)
+                if (o.id != clipId && ! o.muted && o.end() > cl->start + len)
+                    room = juce::jmax<int64_t> (0, juce::jmin (room, o.start - (cl->start + len)));
+            for (auto& p : cl->env) p.pos += shift - fx->dryOffset;
+            if (cl->syncPoint >= 0) cl->syncPoint += shift - fx->dryOffset;
+            auto result = std::make_shared<ClipFx> (*fx);
+            result->wet = wet;
+            cl->asset = wet;
+            cl->fx = result;
+            cl->offset = pre;
+            cl->length = len + room;
+            changed();
+            if (done) done ({});
+        };
+    });
+}
+
+//==============================================================================
 // Clip Package / Track Archive
 namespace
 {
@@ -1955,7 +2104,14 @@ void Project::saveToFolder (const juce::File& folder, std::function<void (juce::
         return [=, this]
         {
             auto remap = [&] (juce::File& f) { if (auto it = moved.find (f.getFullPathName()); it != moved.end()) f = it->second; };
-            auto remapClips = [&] (std::vector<Clip>& list) { for (auto& c : list) if (c.asset != nullptr) remap (c.asset->file); };
+            auto remapClips = [&] (std::vector<Clip>& list)
+            {
+                for (auto& c : list)
+                {
+                    if (c.effects() != nullptr) remap (c.fx->dry->file);   // anche l'originale degli effetti sullo spezzone
+                    if (c.asset != nullptr) remap (c.asset->file);
+                }
+            };
             for (auto& t : session.tracks)
             {
                 remapClips (t.clips);
@@ -3698,6 +3854,24 @@ juce::var Project::toVar() const
                 co->setProperty ("env", pts);
             }
             if (c.xShape != 0) co->setProperty ("xShape", c.xShape);
+            if (auto* fx = c.effects())
+            {
+                auto* fo = new juce::DynamicObject();
+                fo->setProperty ("file", fx->dry->file.getFullPathName());   // "file": i pacchetti di sessione lo portano con se'
+                fo->setProperty ("offset", (juce::int64) fx->dryOffset);
+                fo->setProperty ("body", (juce::int64) fx->body);
+                juce::Array<juce::var> list;
+                for (auto& item : fx->items)
+                {
+                    auto* io = new juce::DynamicObject();
+                    io->setProperty ("name", item.name);
+                    io->setProperty ("desc", item.desc);
+                    io->setProperty ("state", item.state);
+                    list.add (juce::var (io));
+                }
+                fo->setProperty ("list", list);
+                co->setProperty ("fx", juce::var (fo));
+            }
             if (c.cueId != 0) { co->setProperty ("cueId", c.cueId); co->setProperty ("takeNo", c.takeNo); if (c.rating > 0) co->setProperty ("rating", c.rating); if (c.rejected) co->setProperty ("rejected", true); }
             clips.add (juce::var (co));
         }
@@ -3978,6 +4152,13 @@ void Project::replaceAssets (const std::map<const Asset*, AssetPtr>& replacement
         for (auto& c : t.clips)
         {
             if (c.asset == nullptr) continue;
+            if (c.effects() != nullptr)
+            {
+                auto fx = std::make_shared<ClipFx> (*c.fx);
+                if (auto d = replacements.find (fx->dry.get()); d != replacements.end() && d->second != nullptr) fx->dry = d->second;
+                if (auto w = replacements.find (fx->wet.get()); w != replacements.end() && w->second != nullptr) { fx->wet = w->second; c.asset = w->second; }
+                c.fx = fx;
+            }
             auto it = replacements.find (c.asset.get());
             if (it == replacements.end() || it->second == nullptr) continue;
             c.asset = it->second;
@@ -4136,35 +4317,39 @@ void Project::loadSession (const juce::File& f, std::function<void (juce::String
                     g.collapsed = (bool) gv.getProperty ("collapsed", false);
                     if (g.id > 0) result->groups.push_back (g);
                 }
+            auto assetFor = [&] (const juce::String& path) -> AssetPtr
+            {
+                auto it = cache.find (path);
+                if (it == cache.end())
+                {
+                    juce::String err;
+                    const auto label = TRANS ("Apro la sessione: ") + resolvePath (path).getFileName();
+                    setTask (label, 0.02f);
+                    auto a = loadAsset (*fm, resolvePath (path), rate, err, [this, label] (float pr) { setTask (label, 0.02f + 0.95f * pr); });
+                    if (a == nullptr)
+                    {
+                        // file mancante: il clip resta, senza audio, e si potra' ricollegare
+                        a = std::make_shared<Asset>();
+                        a->file = resolvePath (path);
+                        a->name = a->file.getFileNameWithoutExtension();
+                        a->offline = true;
+                        ++missingCount;
+                        errors += (errors.isEmpty() ? "" : "\n") + juce::String (TRANS ("File non trovato: ")) + path;
+                    }
+                    it = cache.emplace (path, a).first;
+                }
+                return it->second;
+            };
             auto loadClips = [&] (const juce::var& list, std::vector<Clip>& dst)
             {
                 if (auto* ca = list.getArray())
                         for (auto& cv : *ca)
                         {
-                            const auto path = cv.getProperty ("file", "").toString();
-                            auto it = cache.find (path);
-                            if (it == cache.end())
-                            {
-                                juce::String err;
-                                const auto label = TRANS ("Apro la sessione: ") + resolvePath (path).getFileName();
-                                setTask (label, 0.02f);
-                                auto a = loadAsset (*fm, resolvePath (path), rate, err, [this, label] (float pr) { setTask (label, 0.02f + 0.95f * pr); });
-                                if (a == nullptr)
-                                {
-                                    // file mancante: il clip resta, senza audio, e si potra' ricollegare
-                                    a = std::make_shared<Asset>();
-                                    a->file = resolvePath (path);
-                                    a->name = a->file.getFileNameWithoutExtension();
-                                    a->offline = true;
-                                    ++missingCount;
-                                    errors += (errors.isEmpty() ? "" : "\n") + juce::String (TRANS ("File non trovato: ")) + path;
-                                }
-                                it = cache.emplace (path, a).first;
-                            }
-                            if (it->second == nullptr) continue;
+                            const auto asset = assetFor (cv.getProperty ("file", "").toString());
+                            if (asset == nullptr) continue;
 
                             Clip c;
-                            c.asset = it->second;
+                            c.asset = asset;
                             c.start = sc (cv.getProperty ("start", 0));
                             c.offset = sc (cv.getProperty ("offset", 0));
                             c.length = sc (cv.getProperty ("length", 0));
@@ -4187,6 +4372,22 @@ void Project::loadSession (const juce::File& f, std::function<void (juce::String
                             if (c.asset->offline) c.asset->offlineLength = juce::jmax (c.asset->offlineLength, c.offset + c.length);   // la lunghezza minima che i clip richiedono
                             c.offset = juce::jlimit<int64_t> (0, c.asset->length(), c.offset);
                             c.length = juce::jlimit<int64_t> (0, c.asset->length() - c.offset, c.length);
+                            if (const auto fv = cv.getProperty ("fx", {}); fv.isObject())
+                                if (auto* list = fv.getProperty ("list", {}).getArray(); list != nullptr && ! list->isEmpty())
+                                {
+                                    auto fx = std::make_shared<ClipFx>();
+                                    for (auto& iv : *list)
+                                        fx->items.push_back ({ iv.getProperty ("name", {}).toString(), iv.getProperty ("desc", {}).toString(), iv.getProperty ("state", {}).toString() });
+                                    fx->dry = assetFor (fv.getProperty ("file", "").toString());
+                                    fx->wet = c.asset;
+                                    fx->dryOffset = juce::jmax<int64_t> (0, sc (fv.getProperty ("offset", 0)));
+                                    fx->body = juce::jmax<int64_t> (0, sc (fv.getProperty ("body", 0)));
+                                    if (fx->dry != nullptr)
+                                    {
+                                        if (fx->dry->offline) fx->dry->offlineLength = juce::jmax (fx->dry->offlineLength, fx->dryOffset + fx->body);
+                                        c.fx = fx;
+                                    }
+                                }
                             if (c.length > 0) dst.push_back (c);
                         }
             };

@@ -1,0 +1,22 @@
+{
+ "it": [
+  [
+   "<li>Il clic destro su un inserto: apri l'editor, bypass, sposta su/giù, rimuovi.</li>",
+   "<li>Il clic destro su un inserto: apri l'editor, bypass, sposta su/giù, rimuovi.</li><li><b>Trascinare un inserto</b> su un altro canale (traccia, ritorno, bus o master) lo sposta con le sue regolazioni; tenendo premuto <b>Maiusc</b> al rilascio se ne fa una copia. Nello stesso canale il trascinamento cambia l'ordine. Un canale con quattro effetti non ne accetta altri.</li>"
+  ],
+  [
+   "<h3 id=\"s9_5\">9.5 Automazione</h3>",
+   "<p><b>Effetti su un singolo spezzone.</b> Clic destro su un clip, poi <b>Effetti sullo spezzone &gt; Aggiungi effetto…</b>: si apre il navigatore degli effetti, con <b>ASCOLTA</b> su quel clip e il tasto <b>Applica</b>. L'effetto viene calcolato in un file nuovo e il clip mostra la sigla <b>FX</b>; l'audio originale resta. Dallo stesso menu si possono modificare le regolazioni, togliere un effetto o toglierli tutti, e ogni operazione si annulla.</p><ul><li>Si possono sommare più effetti: suonano nell'ordine in cui sono stati aggiunti.</li><li>Con riverbero, delay e voci ambientate la coda si sente oltre la fine del clip, fin dove la traccia ha spazio libero.</li><li>Senza coda restano 5 secondi di margine per lato, per allungare ancora i bordi. Per andare oltre, o dopo un effetto con coda, togli l'effetto, allunga il clip e riapplicalo.</li><li>Un plug-in VST3 si regola nella sua finestra: <b>chiudendola</b> l'effetto viene applicato.</li><li>Un'elaborazione che riscrive l'audio (JOIN, time-stretch, reverse) incorpora gli effetti: da quel momento non si tolgono più, se non con Annulla.</li></ul><h3 id=\"s9_5\">9.5 Automazione</h3>"
+  ]
+ ],
+ "en": [
+  [
+   "<li>Right-clicking an insert: open the editor, bypass, move up/down, remove.</li>",
+   "<li>Right-clicking an insert: open the editor, bypass, move up/down, remove.</li><li><b>Dragging an insert</b> onto another channel (track, return, bus or master) moves it with its settings; holding <b>Shift</b> when you release makes a copy. Within the same channel, dragging changes the order. A channel with four effects accepts no more.</li>"
+  ],
+  [
+   "<h3 id=\"s9_5\">9.5 Automation</h3>",
+   "<p><b>Effects on a single clip.</b> Right-click a clip, then <b>Clip effects &gt; Add effect…</b>: the effect browser opens, with <b>LISTEN</b> on that clip and the <b>Apply</b> button. The effect is rendered into a new file and the clip is marked <b>FX</b>; the original audio is kept. From the same menu you can change the settings, remove one effect or remove them all, and every operation can be undone.</p><ul><li>Several effects can be stacked: they play in the order they were added.</li><li>With reverb, delay and voice scenes the tail is heard past the end of the clip, as far as the track has free space.</li><li>Effects without a tail keep 5 seconds of margin on each side, so the edges can still be extended. To go further, or after an effect with a tail, remove the effect, extend the clip and apply it again.</li><li>A VST3 plug-in is adjusted in its own window: <b>closing it</b> applies the effect.</li><li>Processing that rewrites the audio (JOIN, time-stretch, reverse) prints the effects into it: from then on they can only be removed with Undo.</li></ul><h3 id=\"s9_5\">9.5 Automation</h3>"
+  ]
+ ]
+}

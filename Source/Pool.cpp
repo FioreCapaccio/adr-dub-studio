@@ -24,6 +24,9 @@ std::vector<juce::File> unusedFiles (const Session& s, const juce::File& folder)
 {
     std::set<juce::String> used;
     for (auto& e : collect (s)) if (e.asset->file != juce::File()) used.insert (e.asset->file.getFullPathName());
+    for (auto& t : s.tracks)   // l'originale di uno spezzone con effetti serve ancora, per toglierli o cambiarli
+        for (auto& c : t.clips)
+            if (auto* fx = c.effects()) used.insert (fx->dry->file.getFullPathName());
     std::vector<juce::File> out;
     for (auto& f : folder.findChildFiles (juce::File::findFiles, false, "*"))
     {

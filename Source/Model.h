@@ -122,6 +122,19 @@ inline void fillEnvGain (const std::vector<GainPoint>& e, int64_t p0, int n, flo
     }
 }
 
+/** Effetti applicati a un solo spezzone (calcolati fuori linea in un file nuovo): l'originale resta e si puo' sempre tornare indietro. */
+struct ClipFx
+{
+    struct Item { juce::String name, desc, state; };   // desc: PluginDescription in XML; state: base64
+    std::vector<Item> items;
+    AssetPtr dry, wet;           // originale e risultato: vale solo finche' lo spezzone suona ancora 'wet'
+    int64_t dryOffset = 0;       // dove comincia 'wet' dentro 'dry' (campioni)
+    int64_t body = 0;            // quanto di 'wet' viene dall'originale: oltre c'e' solo la coda dell'effetto
+};
+
+/** Passa il buffer stereo nei processori, uno dopo l'altro, compensando la latenza di ognuno. */
+void renderThrough (const std::vector<juce::AudioProcessor*>&, juce::AudioBuffer<float>&, double rate);
+
 struct Clip
 {
     int64_t id = 0;
@@ -146,6 +159,9 @@ struct Clip
     // crossfade automatico con i clip che si sovrappongono (calcolato da Session::computeCrossfades, non salvato)
     int64_t xfadeIn = 0, xfadeOut = 0;
     bool xLinear = false;      // stesso materiale continuo: dissolvenza a guadagno costante invece che a potenza costante
+    std::shared_ptr<const ClipFx> fx;
+    /** Gli effetti dello spezzone; nullptr se non ne ha o se il suo audio e' stato poi sostituito (join, stretch...). */
+    const ClipFx* effects() const noexcept { return fx != nullptr && fx->wet == asset ? fx.get() : nullptr; }
 
     int64_t end() const noexcept { return start + length; }
     /** Il punto di sincronia sulla timeline, se cade dentro il clip. */
@@ -852,6 +868,10 @@ public:
     void processRange (int64_t clipId, int64_t from, int64_t to, RangeOp op, double param, const juce::File& folder, std::function<void (juce::String)> done);
     /** Time Warp: sposta parole dentro il clip con punti di ancoraggio (campioni dall'inizio del clip); il nuovo file va in 'folder' (un passo di undo). */
     void warpClip (int64_t id, std::vector<warp::Anchor> anchors, const juce::File& folder, std::function<void (juce::String)> done, int64_t newStart = -1);
+    /** Rielabora lo spezzone con la catena data (processori gia' con le loro regolazioni, nell'ordine di 'items'); catena vuota = torna
+        all'originale. Il file nuovo va in 'folder' (un passo di undo). */
+    void setClipEffects (int64_t clipId, std::vector<ClipFx::Item> items, std::vector<std::shared_ptr<InsertSlot>> chain,
+                         const juce::File& folder, std::function<void (juce::String)> done);
     /** Punto di sincronia del clip alla posizione 'pos' della timeline (dentro il clip); pos < 0 lo toglie. */
     /** Inviluppo di guadagno del clip: aggiunge un punto (pos = posizione sulla timeline), ritorna l'indice; i tre metodi seguenti lavorano dentro un'unica modifica gia' iniziata. */
     int addEnvPoint (int64_t clipId, int64_t timelinePos, float db);

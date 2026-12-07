@@ -261,6 +261,7 @@ MainComponent::MainComponent()
     timeline->onVideoDropped = [this] (const juce::File& f) { loadVideo (f); };
     timeline->onAdrFileDropped = [this] (const juce::File& f) { importAdrFile (f); };
     timeline->onStretchRequest = [this] (bool toCue) { timeStretchSelected (toCue); };
+    timeline->onClipFxRequest = [this] (int64_t id, int index, bool remove) { clipEffect (id, index, remove); };
     timeline->onJoinRequest = [this] { joinSelected(); };
     timeline->setControlMask (settings().getIntValue ("trackControls", TimelineView::CtlAll));
     timeline->onControlsChanged = [this] { settings().setValue ("trackControls", timeline->getControlMask()); settings().saveIfNeeded(); };
@@ -2509,6 +2510,59 @@ void MainComponent::exportMarkersCsv()
 //==============================================================================
 // Temi e layout
 //==============================================================================
+void MainComponent::clipEffect (int64_t clipId, int index, bool remove)
+{
+    auto* c = project->findClip (clipId);
+    if (c == nullptr) return;
+
+    // la catena si legge al momento di applicare: la finestra di un VST3 non blocca il resto
+    auto apply = [this, clipId] (const std::function<void (std::vector<ClipFx::Item>&)>& change)
+    {
+        auto* cl = project->findClip (clipId);
+        if (cl == nullptr) return;
+        auto items = cl->effects() != nullptr ? cl->effects()->items : std::vector<ClipFx::Item>();
+        change (items);
+        pluginHost->createChain (items, [this, clipId, items] (std::vector<std::shared_ptr<InsertSlot>> chain)
+        {
+            if (! items.empty() && chain.empty()) return;   // l'errore e' gia' stato mostrato
+            project->setClipEffects (clipId, items, std::move (chain), project->mediaFolder ("Elaborati"),
+                                     [this] (juce::String err) { if (err.isNotEmpty()) showError (err); });
+        });
+    };
+
+    if (remove)
+    {
+        apply ([index] (auto& items)
+        {
+            if (index < 0) items.clear();
+            else if (index < (int) items.size()) items.erase (items.begin() + index);
+        });
+        return;
+    }
+
+    // si ascolta l'audio che entrera' nell'effetto: l'originale se si modifica, senza i guadagni (vengono dopo)
+    Clip heard = *c;
+    heard.gainDb = 0.0f;
+    const auto* fx = c->effects();
+    const bool editing = fx != nullptr && juce::isPositiveAndBelow (index, (int) fx->items.size());
+    if (editing)
+    {
+        heard.asset = fx->dry;
+        heard.offset += fx->dryOffset;
+    }
+    ClipFx::Item current;
+    if (editing) current = fx->items[(size_t) index];
+    pluginHost->chooseForClip (previewOfClip (heard, 0.0f, engine.getPosition(), project->getSampleRate()), editing ? &current : nullptr, this,
+                               [apply, index, editing] (ClipFx::Item item)
+    {
+        apply ([&] (auto& items)
+        {
+            if (editing && index < (int) items.size()) items[(size_t) index] = item;
+            else items.push_back (item);
+        });
+    });
+}
+
 juce::PopupMenu MainComponent::buildThemeMenu()
 {
     juce::PopupMenu sub;

@@ -54,7 +54,7 @@ PluginHost::~PluginHost()
     closeAllWindows();
 }
 
-void PluginHost::closeAllWindows() { stopPreview(); windows.clear(); }
+void PluginHost::closeAllWindows() { stopPreview(); windows.clear(); clipWindow.reset(); }
 
 juce::Array<juce::File> PluginHost::findInstalledVST3()
 {
@@ -152,6 +152,180 @@ void PluginHost::instantiate (std::shared_ptr<InsertSlot> slot, std::function<vo
         });
 }
 
+juce::Array<juce::PluginDescription> PluginHost::effectsInFile (const juce::File& file)
+{
+    juce::OwnedArray<juce::PluginDescription> found;
+    for (int i = 0; i < formats.getNumFormats(); ++i)
+        if (formats.getFormat (i)->fileMightContainThisPluginType (file.getFullPathName()))
+            formats.getFormat (i)->findAllTypesForFile (found, file.getFullPathName());
+    juce::Array<juce::PluginDescription> out;
+    for (auto* d : found)
+        if (! d->isInstrument) out.add (*d);
+    return out;
+}
+
+static juce::String stateOf (juce::AudioProcessor& p)
+{
+    juce::MemoryBlock mb;
+    p.getStateInformation (mb);
+    return mb.toBase64Encoding();
+}
+
+static ClipFx::Item itemFor (const juce::PluginDescription& d, const juce::String& state)
+{
+    const auto xml = d.createXml();
+    return { d.name, xml != nullptr ? xml->toString() : juce::String(), state };
+}
+
+void PluginHost::chooseForClip (PreviewSource preview, const ClipFx::Item* editing, juce::Component* centreAround, std::function<void (ClipFx::Item)> done)
+{
+    auto alive_ = std::weak_ptr<bool> (alive);
+    juce::PluginDescription desc;
+    if (editing != nullptr)
+    {
+        const auto xml = juce::parseXML (editing->desc);
+        if (xml == nullptr || ! desc.loadFromXml (*xml)) { if (onError) onError (TRANS ("Impossibile caricare il plug-in.")); return; }
+        if (desc.pluginFormatName != BuiltinFx::formatName) { editClipPlugin (*editing, done); return; }
+    }
+
+    PluginBrowser::Callbacks cbs;
+    cbs.builtin = [done, alive_] (BuiltinFx::Kind k, juce::String state)
+    {
+        juce::MessageManager::callAsync ([done, k, state, alive_] { if (auto a = alive_.lock()) if (*a) done (itemFor (BuiltinFx::describe (k), state)); });
+    };
+    cbs.beforeListen = [this, alive_]
+    {
+        auto a = alive_.lock();
+        if (a == nullptr || ! *a || engine.isRecording()) return false;
+        engine.stop();
+        return true;
+    };
+    auto fromFile = [this, done, alive_] (juce::File f)
+    {
+        juce::MessageManager::callAsync ([this, f, done, alive_]
+        {
+            auto a = alive_.lock();
+            if (a == nullptr || ! *a) return;
+            const auto found = effectsInFile (f);   // shortcut: di un file con piu' effetti si prende il primo
+            if (found.isEmpty()) { if (onError) onError (TRANS ("Impossibile usare ") + f.getFileNameWithoutExtension() + TRANS (": plug-in non valido, non compatibile o strumento.")); return; }
+            editClipPlugin (itemFor (found[0], {}), done);
+        });
+    };
+    cbs.vst3 = fromFile;
+    cbs.browse = [fromFile, alive_]
+    {
+        auto chooser = std::make_shared<juce::FileChooser> (TRANS ("Scegli un plug-in VST3"), juce::File(), "*.vst3");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectDirectories,
+                              [fromFile, chooser] (const juce::FileChooser& fc) { if (fc.getResult() != juce::File()) fromFile (fc.getResult()); });
+    };
+
+    stopPreview();
+    auto* content = new PluginBrowser (findInstalledVST3(), cbs, std::move (preview), &engine.deviceManager);
+    if (editing != nullptr)
+    {
+        if (const auto fx = BuiltinFx::create (desc)) { const auto kind = fx->getKind(); content->forClip (&kind, editing->state); }
+    }
+    else content->forClip();
+    showBrowser (content, TRANS ("Effetto sullo spezzone"), centreAround);
+}
+
+void PluginHost::editClipPlugin (ClipFx::Item item, std::function<void (ClipFx::Item)> done)
+{
+    createChain ({ item }, [this, item, done] (std::vector<std::shared_ptr<InsertSlot>> chain)
+    {
+        if (chain.empty()) return;
+        auto slot = chain.front();
+        clipWindow = std::make_unique<PluginWindow> (slot, slot->name + "  -  " + TRANS ("chiudi la finestra per applicare"),
+            [this, slot, item, done, flag = std::weak_ptr<bool> (alive)] (PluginWindow*)
+            {
+                juce::MessageManager::callAsync ([this, slot, item, done, flag]
+                {
+                    auto a = flag.lock();
+                    if (a == nullptr || ! *a) return;
+                    auto result = item;
+                    result.state = stateOf (*slot->plugin);
+                    clipWindow.reset();
+                    retire (slot);
+                    done (result);
+                });
+            });
+    });
+}
+
+void PluginHost::createChain (const std::vector<ClipFx::Item>& items, std::function<void (std::vector<std::shared_ptr<InsertSlot>>)> done)
+{
+    if (items.empty()) { done ({}); return; }
+    auto chain = std::make_shared<std::vector<std::shared_ptr<InsertSlot>>>();
+    for (auto& item : items)
+    {
+        auto slot = std::make_shared<InsertSlot>();
+        const auto xml = juce::parseXML (item.desc);
+        if (xml == nullptr || ! slot->desc.loadFromXml (*xml)) { if (onError) onError (TRANS ("Impossibile caricare il plug-in.")); done ({}); return; }
+        slot->name = item.name;
+        slot->initialState = item.state;
+        chain->push_back (slot);
+    }
+    auto left = std::make_shared<int> ((int) chain->size());
+    for (auto& slot : *chain)
+        instantiate (slot, [this, chain, left, done, slot] (juce::String problem)
+        {
+            if (problem.isNotEmpty() && onError) onError (TRANS ("Errore su ") + slot->name + ": " + problem);
+            if (--*left > 0) return;
+            for (auto& s : *chain) if (! s->ready.load()) { done ({}); return; }
+            done (*chain);
+        });
+}
+
+void PluginHost::insertAt (TrackLive& live, std::shared_ptr<InsertSlot> slot, int at)
+{
+    auto old = live.getChain();
+    auto next = std::make_shared<InsertChain>();
+    if (old != nullptr) next->slots = old->slots;
+    next->slots.insert (next->slots.begin() + juce::jlimit (0, (int) next->slots.size(), at), std::move (slot));
+    live.setChain (next);
+}
+
+void PluginHost::transferSlot (std::shared_ptr<TrackLive> from, std::shared_ptr<InsertSlot> slot, std::shared_ptr<TrackLive> to, int at, bool copy)
+{
+    if (from == nullptr || to == nullptr || slot == nullptr) return;
+    const auto source = from->getChain();
+    if (source == nullptr) return;
+    const auto found = std::find (source->slots.begin(), source->slots.end(), slot);
+    if (found == source->slots.end()) return;
+    const bool moveInside = ! copy && from == to;
+    const auto target = to->getChain();
+    if (! moveInside && target != nullptr && (int) target->slots.size() >= kMaxSlots)
+    {
+        if (onError) onError (TRANS ("Quel canale ha 4 effetti: non ne stanno altri."));
+        return;
+    }
+
+    if (copy)
+    {
+        auto twin = std::make_shared<InsertSlot>();
+        twin->desc = slot->desc;
+        twin->name = slot->name;
+        twin->bypass = slot->bypass.load();
+        twin->initialState = slot->ready.load() && slot->plugin != nullptr ? stateOf (*slot->plugin) : slot->initialState;
+        instantiate (twin, [this, to, twin, at] (juce::String problem)
+        {
+            if (problem.isNotEmpty()) { if (onError) onError (TRANS ("Errore su ") + twin->name + ": " + problem); return; }
+            insertAt (*to, twin, at);
+            if (onChanged) onChanged();
+        });
+        return;
+    }
+
+    for (int i = windows.size(); --i >= 0;)   // il titolo porta il nome del canale di prima
+        if (windows[i]->slot == slot && from != to) windows.remove (i);
+    auto rest = std::make_shared<InsertChain>();
+    rest->slots = source->slots;
+    rest->slots.erase (rest->slots.begin() + (found - source->slots.begin()));
+    from->setChain (rest);
+    insertAt (*to, slot, at);
+    if (onChanged) onChanged();
+}
+
 void PluginHost::append (TrackLive& live, std::shared_ptr<InsertSlot> slot)
 {
     auto old = live.getChain();
@@ -163,14 +337,7 @@ void PluginHost::append (TrackLive& live, std::shared_ptr<InsertSlot> slot)
 
 void PluginHost::addFromFile (std::shared_ptr<TrackLive> live, const juce::File& file, std::function<void (juce::String)> done)
 {
-    juce::OwnedArray<juce::PluginDescription> found;
-    for (int i = 0; i < formats.getNumFormats(); ++i)
-        if (formats.getFormat (i)->fileMightContainThisPluginType (file.getFullPathName()))
-            formats.getFormat (i)->findAllTypesForFile (found, file.getFullPathName());
-
-    // solo effetti
-    for (int i = found.size(); --i >= 0;)
-        if (found[i]->isInstrument) found.remove (i);
+    const auto found = effectsInFile (file);
 
     if (found.isEmpty())
     {
@@ -197,15 +364,13 @@ void PluginHost::addFromFile (std::shared_ptr<TrackLive> live, const juce::File&
         });
     };
 
-    if (found.size() == 1) { add (*found[0]); return; }
+    if (found.size() == 1) { add (found[0]); return; }
 
     juce::PopupMenu menu;
-    for (int i = 0; i < found.size(); ++i) menu.addItem (i + 1, found[i]->name);
-    std::vector<juce::PluginDescription> descs;
-    for (auto* d : found) descs.push_back (*d);
-    menu.showMenuAsync (juce::PopupMenu::Options(), [descs, add] (int r)
+    for (int i = 0; i < found.size(); ++i) menu.addItem (i + 1, found[i].name);
+    menu.showMenuAsync (juce::PopupMenu::Options(), [found, add] (int r)
     {
-        if (r > 0 && r <= (int) descs.size()) add (descs[(size_t) r - 1]);
+        if (r > 0 && r <= found.size()) add (found[r - 1]);
     });
 }
 
@@ -259,7 +424,12 @@ void PluginHost::pickAndAdd (std::shared_ptr<TrackLive> live, juce::Component* c
     };
 
     stopPreview();
-    auto* content = new PluginBrowser (findInstalledVST3(), cbs, previewSource ? previewSource (*live) : PreviewSource(), &engine.deviceManager);
+    showBrowser (new PluginBrowser (findInstalledVST3(), cbs, previewSource ? previewSource (*live) : PreviewSource(), &engine.deviceManager),
+                 TRANS ("Aggiungi effetto o plug-in"), centreAround);
+}
+
+void PluginHost::showBrowser (PluginBrowser* content, const juce::String& title, juce::Component* centreAround)
+{
     const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
     const auto area = display != nullptr ? display->userArea : juce::Rectangle<int> (1440, 900);
     content->setSize (juce::jmin (1240, area.getWidth() - 40), juce::jmin (800, area.getHeight() - 80));
@@ -267,7 +437,7 @@ void PluginHost::pickAndAdd (std::shared_ptr<TrackLive> live, juce::Component* c
 
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned (content);
-    o.dialogTitle = TRANS ("Aggiungi effetto o plug-in");
+    o.dialogTitle = title;
     o.dialogBackgroundColour = panel;
     o.componentToCentreAround = centreAround;
     o.escapeKeyTriggersCloseButton = true;

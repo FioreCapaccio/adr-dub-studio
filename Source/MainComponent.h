@@ -323,6 +323,7 @@ private:
     void newFromTemplate (int index);
     void importThemeFile (const juce::File&);
     void chooseThemeFile();
+    void clipEffect (int64_t clipId, int index, bool remove);
     juce::PopupMenu buildThemeMenu();
     juce::PopupMenu buildLayoutMenu();
     std::unique_ptr<ExportJob> exportJob;

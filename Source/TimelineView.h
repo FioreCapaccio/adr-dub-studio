@@ -45,6 +45,8 @@ public:
     std::function<void()> onVideoOffsetChanged;
     std::function<void (const juce::File&)> onVideoDropped;
     std::function<void()> onJoinRequest;
+    /** Effetti sullo spezzone: index < 0 aggiunge; altrimenti modifica o toglie quello alla posizione data (remove con index < 0 = tutti). */
+    std::function<void (int64_t clipId, int index, bool remove)> onClipFxRequest;
     std::function<void (int op)> onProcessRequest;   // Direct Offline Processing dal menu del clip (tools::Op)
     std::function<void()> onSilenceRequest;
     std::function<void()> onSeparateRequest;

@@ -13,6 +13,8 @@ struct PreviewSource
     bool isEmpty() const noexcept { return audio.getNumSamples() == 0; }
 };
 
+inline PreviewSource previewOfClip (const Clip&, float trimDb, int64_t playhead, double rate);
+
 /** Il clip selezionato; altrimenti quello sotto la testina (o il primo) della traccia a cui si aggiunge l'effetto, o della traccia selezionata
     per master e bus. Al massimo 30 secondi, dalla testina se e' dentro il clip, col guadagno del clip e quello in ingresso della traccia. */
 inline PreviewSource makePreviewSource (const Session& s, const TrackLive* target, const std::set<int64_t>& selection,
@@ -32,8 +34,15 @@ inline PreviewSource makePreviewSource (const Session& s, const TrackLive* targe
                 if (usable (c) && ! c.muted && (clip == nullptr || (playhead >= c.start && playhead < c.end()))) { clip = &c; track = &t; }
         }
 
+    if (clip == nullptr) return {};
+    return previewOfClip (*clip, track->live->trimDb.load(), playhead, rate);
+}
+
+/** Il pezzo di uno spezzone da ascoltare (vedi makePreviewSource). */
+inline PreviewSource previewOfClip (const Clip& c, float trimDb, int64_t playhead, double rate)
+{
     PreviewSource out;
-    if (clip == nullptr) return out;
+    const auto* clip = &c;
     const auto& in = clip->asset->audio;
     const int64_t end = juce::jmin (clip->offset + clip->length, (int64_t) in.getNumSamples());
     int64_t from = clip->offset;
@@ -44,7 +53,7 @@ inline PreviewSource makePreviewSource (const Session& s, const TrackLive* targe
 
     out.audio.setSize (2, n);
     for (int ch = 0; ch < 2; ++ch) out.audio.copyFrom (ch, 0, in, juce::jmin (ch, in.getNumChannels() - 1), (int) from, n);
-    out.audio.applyGain (juce::Decibels::decibelsToGain (clip->gainDb + track->live->trimDb.load()));
+    out.audio.applyGain (juce::Decibels::decibelsToGain (clip->gainDb + trimDb));
     const int fade = juce::jmin (n / 2, (int) (rate * 0.005));   // niente scatto quando il ciclo ricomincia
     out.audio.applyGainRamp (0, fade, 0.0f, 1.0f);
     out.audio.applyGainRamp (n - fade, fade, 1.0f, 0.0f);
