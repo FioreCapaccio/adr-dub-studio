@@ -713,6 +713,11 @@ public:
     int stripSilence (const std::vector<int64_t>& clipIds, float thresholdDb, double minSilenceSec, double padSec, bool deleteSilence);
     /** Direct Offline Processing: inverti fase, reverse, rimuovi DC offset, normalizza al loudness (targetLufs). I file nuovi vanno in 'folder'. */
     void processClips (const std::vector<int64_t>& clipIds, int op, double targetLufs, const juce::File& folder, std::function<void (juce::String)> done);
+    /** Il guadagno di ogni spezzone della traccia diventa quello che lo porta al livello delle tracce Guida nello stesso punto
+        (loudness, oppure picco se 'peak'). Un solo passo di undo; 'done' riceve cosa e' stato saltato o limitato (vuoto = tutto bene). */
+    void matchLevelToGuide (int trackId, bool peak, std::function<void (juce::String)> done);
+    /** Riporta a 0 dB il guadagno di tutti gli spezzoni della traccia (il volume del file com'e'). False se la traccia e' bloccata o congelata. */
+    bool resetClipGains (int trackId);
     void showAllTracks();
     void hideEmptyTracks();
     bool trackLocked (int trackId) const noexcept;

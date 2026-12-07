@@ -1715,6 +1715,84 @@ int Project::stripSilence (const std::vector<int64_t>& clipIds, float thresholdD
     return (int) edits.size();
 }
 
+void Project::matchLevelToGuide (int trackId, bool peak, std::function<void (juce::String)> done)
+{
+    struct Piece { int64_t id; AssetPtr asset; int64_t start, offset, length; float gain; };
+    auto guide = std::make_shared<std::vector<Piece>>(), dubs = std::make_shared<std::vector<Piece>>();
+    const auto* track = findTrack (trackId);
+    if (track == nullptr || track->editLocked()) { if (done) done (TRANS ("La traccia e' bloccata o congelata.")); return; }
+    for (auto& t : session.tracks)
+    {
+        const bool target = t.id == trackId;
+        if (! target && t.live->trackType.load() != TrackGuide) continue;
+        for (auto& c : t.clips)
+            if (c.asset != nullptr && ! c.asset->offline && c.length > 0 && (target || ! (c.muted || c.rejected)))
+                (target ? dubs : guide)->push_back ({ c.id, c.asset, c.start, c.offset, c.length, juce::Decibels::decibelsToGain (c.gainDb) });
+    }
+    if (dubs->empty()) { if (done) done (TRANS ("La traccia non ha spezzoni.")); return; }
+
+    const double rate = sampleRate;
+    runAsync ([=, this]() -> std::function<void()>
+    {
+        auto gains = std::make_shared<std::vector<std::pair<int64_t, float>>>();
+        int noOriginal = 0, tooShort = 0, limited = 0, k = 0;
+        for (auto& d : *dubs)
+        {
+            setTask (TRANS ("Adeguo il volume all'originale"), (float) k++ / (float) dubs->size());
+            if (! peak && (double) d.length < 0.4 * rate) { ++tooShort; continue; }   // il loudness si misura su almeno 400 ms
+            const int n = (int) d.length;
+            juce::AudioBuffer<float> ref (2, n);
+            ref.clear();
+            for (auto& g : *guide)
+            {
+                const int64_t from = juce::jmax (d.start, g.start), to = juce::jmin (d.start + d.length, g.start + g.length);
+                if (to > from)
+                    for (int ch = 0; ch < 2; ++ch)
+                        ref.addFrom (ch, (int) (from - d.start), g.asset->audio, juce::jmin (ch, g.asset->numChannels() - 1), (int) (g.offset + from - g.start), (int) (to - from), g.gain);
+            }
+            float ownPeak = 0.0f;
+            for (int ch = 0; ch < d.asset->numChannels(); ++ch) ownPeak = juce::jmax (ownPeak, d.asset->audio.getMagnitude (ch, (int) d.offset, n));
+            const double peakDb = juce::Decibels::gainToDecibels ((double) ownPeak, -100.0);
+            const double want = peak ? juce::Decibels::gainToDecibels ((double) ref.getMagnitude (0, n), -100.0) : tools::measureLufs (ref, 0, n, rate);
+            const double have = peak ? peakDb : tools::measureLufs (d.asset->audio, d.offset, d.length, rate);
+            if (want < (peak ? -40.0 : -50.0) || have < -90.0) { ++noOriginal; continue; }
+            double db = juce::jlimit (-30.0, 30.0, want - have);
+            if (! peak && db > -1.0 - peakDb) { db = -1.0 - peakDb; ++limited; }   // il loudness non deve far distorcere i picchi
+            gains->push_back ({ d.id, (float) db });
+        }
+        setTask ({}, -1.0f);
+        return [=, this]
+        {
+            bool any = false;
+            for (auto& g : *gains)
+            {
+                if (findClip (g.first) == nullptr) continue;
+                if (! any) { beginEdit(); any = true; }
+                findClip (g.first)->gainDb = g.second;
+            }
+            if (any) changed();
+            juce::String note;
+            if (noOriginal > 0) note << juce::String (noOriginal) << TRANS (" spezzoni non toccati: in quel punto l'originale (o lo spezzone) e' muto.\n");
+            if (tooShort > 0)   note << juce::String (tooShort) << TRANS (" spezzoni non toccati: troppo corti per il volume percepito (usa il volume reale).\n");
+            if (limited > 0)    note << juce::String (limited) << TRANS (" spezzoni alzati meno del necessario per non superare -1 dB di picco.\n");
+            if (done) done (note.trimEnd());
+        };
+    });
+}
+
+bool Project::resetClipGains (int trackId)
+{
+    const auto* t = findTrack (trackId);
+    if (t == nullptr || t->editLocked()) return false;
+    if (std::any_of (t->clips.begin(), t->clips.end(), [] (const Clip& c) { return c.gainDb != 0.0f; }))
+    {
+        beginEdit();
+        for (auto& c : findTrack (trackId)->clips) c.gainDb = 0.0f;
+        changed();
+    }
+    return true;
+}
+
 void Project::processClips (const std::vector<int64_t>& clipIds, int opInt, double targetLufs, const juce::File& folder, std::function<void (juce::String)> done)
 {
     const auto op = (tools::Op) opInt;

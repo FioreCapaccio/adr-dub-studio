@@ -3583,10 +3583,62 @@ private:
                             {
                                 expect (clip().length == 2 * 48000 && clip().offset == 8 * 48000, "spezzone: tolta la coda torna la durata di prima");
                                 dir.deleteRecursively();
-                                next();
+                                stepMatchLevel (next);
                             });
                         });
                     });
+                });
+            });
+        });
+    }
+
+    // = ORIG: ogni spezzone prende il livello della Guida nello stesso punto
+    void stepMatchLevel (std::function<void()> next)
+    {
+        auto tone = [] (float amp, int seconds)
+        {
+            auto a = std::make_shared<fc::Asset>();
+            a->audio.setSize (1, seconds * 48000);
+            for (int i = 0; i < seconds * 48000; ++i) a->audio.setSample (0, i, amp * (float) std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / 48000.0));
+            return a;
+        };
+        auto clipOf = [] (int64_t id, fc::AssetPtr a, int64_t start, int64_t length)
+        {
+            fc::Clip c;
+            c.id = id; c.asset = a; c.start = start; c.length = length;
+            return c;
+        };
+        joinProject = std::make_unique<fc::Project> (formats, 48000.0);
+        joinProject->newSession (false);
+        while (joinProject->getSession().tracks.size() < 2) joinProject->addTrack();
+        joinProject->edit().tracks[0].live->trackType = fc::TrackGuide;
+        auto loud = clipOf (1, tone (0.5f, 2), 0, 96000), soft = clipOf (2, tone (0.125f, 2), 96000, 96000);
+        joinProject->edit().tracks[0].clips = { loud, soft };
+        const auto dub = tone (0.25f, 2);
+        joinProject->edit().tracks[1].clips = { clipOf (3, dub, 0, 96000), clipOf (4, dub, 96000, 96000), clipOf (5, dub, 10 * 48000, 96000) };
+        const int id = joinProject->getSession().tracks[1].id;
+        auto gain = [this] (int i) { return joinProject->getSession().tracks[1].clips[(size_t) i].gainDb; };
+
+        joinProject->matchLevelToGuide (id, false, [=, this] (juce::String note)
+        {
+            expect (std::abs (gain (0) - 6.02f) < 0.2f && std::abs (gain (1) + 6.02f) < 0.2f && gain (2) == 0.0f && note.startsWith ("1 "),
+                    "= ORIG percepito: ogni spezzone prende il livello dell'originale, senza originale non si tocca (" + juce::String (gain (0), 2) + " " + juce::String (gain (1), 2) + ")");
+            joinProject->undo();
+            expect (gain (0) == 0.0f && gain (1) == 0.0f, "= ORIG: un solo passo di undo");
+            joinProject->edit().tracks[0].clips[0].gainDb = 12.0f;   // originale a +6 dBFS di picco
+            joinProject->matchLevelToGuide (id, false, [=, this] (juce::String limited)
+            {
+                expect (std::abs (gain (0) - 11.04f) < 0.1f && limited.contains ("-1 dB"), "= ORIG percepito: il picco si ferma a -1 dB (" + juce::String (gain (0), 2) + ")");
+                joinProject->matchLevelToGuide (id, true, [=, this] (juce::String)
+                {
+                    expect (std::abs (gain (0) - 18.02f) < 0.1f && std::abs (gain (1) + 6.02f) < 0.1f, "= ORIG reale: i picchi coincidono con l'originale");
+                    const bool reset = joinProject->resetClipGains (id);
+                    expect (reset && gain (0) == 0.0f && gain (1) == 0.0f, "= ORIG: ripristina riporta gli spezzoni a 0 dB");
+                    joinProject->undo();
+                    expect (std::abs (gain (1) + 6.02f) < 0.1f, "= ORIG: anche il ripristino si annulla");
+                    joinProject->edit().tracks[1].locked = true;
+                    expect (! joinProject->resetClipGains (id) && gain (1) != 0.0f, "= ORIG: la traccia bloccata non si tocca");
+                    next();
                 });
             });
         });
@@ -6107,7 +6159,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.70.0"; }
+    const juce::String getApplicationVersion() override { return "2.71.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

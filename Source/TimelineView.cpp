@@ -576,6 +576,7 @@ void TimelineView::drawHeader (juce::Graphics& g, int ti)
     if (shows (CtlRec)) drawBtn (armRect (ti), "R", armed, accent);
     if (shows (CtlMute)) drawBtn (muteRect (ti), "M", t.live->mute.load(), muteCol);
     if (shows (CtlSolo)) drawBtn (soloRect (ti), "S", t.live->solo.load(), soloCol);
+    if (showsMatch (ti)) drawBtn (matchRect (ti), "=ORIG", false, blue);
 
     if (shows (CtlMeter)) drawHeaderMeter (g, ti);
 
@@ -1568,6 +1569,7 @@ TimelineView::Hit TimelineView::hitTest (juce::Point<int> p) const
         else if (shows (CtlTrim) && heightOf (ti) >= 52 && trimRect (ti).contains (p)) h.type = HitType::HeaderTrim;
         else if (shows (CtlMute) && muteRect (ti).contains (p)) h.type = HitType::HeaderMute;
         else if (shows (CtlSolo) && soloRect (ti).contains (p)) h.type = HitType::HeaderSolo;
+        else if (showsMatch (ti) && matchRect (ti).contains (p)) h.type = HitType::HeaderMatch;
         else h.type = HitType::HeaderGrip;   // tutta l'intestazione si puo' trascinare per spostare la traccia
         return h;
     }
@@ -2249,6 +2251,7 @@ void TimelineView::mouseDown (const juce::MouseEvent& e)
         case HitType::HeaderSolo:
             if (auto* t = project.findTrack (hit.track)) { t->live->solo = ! t->live->solo.load(); project.liveChanged(); }
             break;
+        case HitType::HeaderMatch: if (onMatchRequest) onMatchRequest (hit.track); break;
         case HitType::Header:
             project.selectedTrackId = hit.track;
             project.sendChangeMessage();

@@ -262,6 +262,7 @@ MainComponent::MainComponent()
     timeline->onAdrFileDropped = [this] (const juce::File& f) { importAdrFile (f); };
     timeline->onStretchRequest = [this] (bool toCue) { timeStretchSelected (toCue); };
     timeline->onClipFxRequest = [this] (int64_t id, int index, bool remove) { clipEffect (id, index, remove); };
+    timeline->onMatchRequest = mixer->onMatchRequest = [this] (int trackId) { matchTrackLevel (trackId); };
     timeline->onJoinRequest = [this] { joinSelected(); };
     timeline->setControlMask (settings().getIntValue ("trackControls", TimelineView::CtlAll));
     timeline->onControlsChanged = [this] { settings().setValue ("trackControls", timeline->getControlMask()); settings().saveIfNeeded(); };
@@ -4583,6 +4584,34 @@ void MainComponent::alignSelectedToGuide()
                                                 juce::String (done) + TRANS (" di ") + juce::String ((int) items.size()) + TRANS (" clip allineati.\n\n") + msg
                                                     + (done > 0 ? TRANS ("\nSe il risultato non ti convince, annulla con Modifica > Annulla.") : juce::String()));
     }), true);
+}
+
+void MainComponent::matchTrackLevel (int trackId)
+{
+    juce::PopupMenu m;
+    m.addSectionHeader (TRANS ("Volume come l'originale"));
+    m.addItem (1, TRANS ("Volume percepito (LUFS)"));
+    m.addItem (2, TRANS ("Volume reale (picco)"));
+    m.addSeparator();
+    m.addItem (3, TRANS ("Ripristina il volume originale (0 dB)"));
+    juce::Component::SafePointer<MainComponent> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options(), [safe, trackId] (int r)
+    {
+        if (safe == nullptr || r == 0) return;
+        if (r == 3)
+        {
+            if (! safe->project->resetClipGains (trackId)) safe->showError (TRANS ("La traccia e' bloccata o congelata."));
+            return;
+        }
+        bool haveGuide = false;
+        for (auto& t : safe->project->getSession().tracks) haveGuide = haveGuide || (t.id != trackId && t.live->trackType.load() == TrackGuide && ! t.clips.empty());
+        if (! haveGuide) { safe->showError (TRANS ("Serve una traccia Guida con il dialogo originale.\n\nImposta il tipo della traccia su Guida (clic destro sulla traccia, Tipo di traccia) e mettici l'audio di riferimento.")); return; }
+        safe->project->matchLevelToGuide (trackId, r == 2, [safe] (juce::String note)
+        {
+            if (safe != nullptr && note.isNotEmpty())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, TRANS ("Volume come l'originale"), note);
+        });
+    });
 }
 
 int64_t MainComponent::singleSelectedClip() const

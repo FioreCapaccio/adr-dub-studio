@@ -93,6 +93,7 @@ public:
     const std::shared_ptr<TrackLive>& getLive() const noexcept { return live; }
 
     std::function<void()> onEq;   // apre l'equalizzatore della traccia
+    std::function<void()> onMatch;   // = ORIG
     int trackId;
 
 private:
@@ -116,7 +117,7 @@ private:
     juce::Slider pan { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
     juce::Slider fader { juce::Slider::LinearVertical, juce::Slider::NoTextBox };
     juce::TextButton muteBtn { "M" }, soloBtn { "S" }, invertBtn { juce::String (juce::CharPointer_UTF8 ("\xc3\x98")) };
-    juce::TextButton monoBtn { TRANS ("MONO") }, dimBtn { "DIM" };
+    juce::TextButton monoBtn { TRANS ("MONO") }, dimBtn { "DIM" }, matchBtn { "= ORIG" };
     juce::Label dbLabel;
     juce::TextButton eqBtn { TRANS ("EQ") }, trackLimBtn { "LIM" }, trackLimMenuBtn { juce::String (juce::CharPointer_UTF8 ("\xe2\x96\xbe")) }, routeBtn;   // uscita della traccia: master o bus di gruppo
     LevelMeter meter;
@@ -161,6 +162,7 @@ public:
     static inline int stripW = 108;   // larghezza di una striscia: cambia con il layout (Vista > Layout)
 
     MixerView (Project&, PluginHost&, Loudness::Meter&, SpectrumView::Reader, std::function<double()> sampleRate);
+    std::function<void (int trackId)> onMatchRequest;
     ~MixerView() override;
 
     void paint (juce::Graphics&) override;

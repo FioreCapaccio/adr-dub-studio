@@ -1,0 +1,14 @@
+{
+ "it": [
+  [
+   "<h3 id=\"s11_7\">11.7 ReConform: un nuovo montaggio</h3>",
+   "<p><b>Volume come l’originale (= ORIG).</b> Ogni traccia ha il tasto <b>= ORIG</b>, nel canale del mixer e nell’intestazione della timeline (sotto la manopola, sulle tracce abbastanza alte). L’originale è la traccia di tipo <b>Guida</b>: importando un video lo diventa «Audio video». Premendo il tasto si sceglie:</p><ul><li><b>Volume percepito (LUFS)</b>: ogni spezzone suona forte quanto l’originale nello stesso punto; il picco non supera -1 dB.</li><li><b>Volume reale (picco)</b>: il picco di ogni spezzone coincide con quello dell’originale.</li><li><b>Ripristina il volume originale (0 dB)</b>: riporta tutti gli spezzoni della traccia al volume registrato, comprese le regolazioni di guadagno fatte a mano.</li></ul><p>Cambia solo il guadagno dei singoli spezzoni, visibile sul clip, ed è un solo passo di <b>Annulla</b>. Si confrontano i file: fader ed effetti delle tracce non contano. Gli spezzoni dove l’originale è muto restano come sono. Se sotto le voci dell’originale ci sono musica o effetti, usa come Guida lo stem dei soli dialoghi.</p><h3 id=\"s11_7\">11.7 ReConform: un nuovo montaggio</h3>"
+  ]
+ ],
+ "en": [
+  [
+   "<h3 id=\"s11_7\">11.7 ReConform: a new cut</h3>",
+   "<p><b>Match the original level (= ORIG).</b> Every track has an <b>= ORIG</b> button, in its mixer channel and in the timeline header (under the knob, on tracks that are tall enough). The original is the <b>Guide</b> type track: importing a video makes “Audio video” the Guide. The button offers:</p><ul><li><b>Perceived loudness (LUFS)</b>: each clip sounds as loud as the original at the same point; peaks stay below -1 dB.</li><li><b>Real level (peak)</b>: the peak of each clip matches the original.</li><li><b>Restore the original level (0 dB)</b>: sets every clip of the track back to its recorded volume, including gain changes made by hand.</li></ul><p>Only the gain of the individual clips changes, it is shown on the clip, and it is a single <b>Undo</b> step. The files are compared: track faders and effects are not counted. Clips where the original is silent are left as they are. If the original has music or effects under the voices, use the dialogue-only stem as the Guide.</p><h3 id=\"s11_7\">11.7 ReConform: a new cut</h3>"
+  ]
+ ]
+}

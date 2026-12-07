@@ -5,6 +5,7 @@
 #include "AudioEngine.h"
 #include "Commands.h"
 #include "Theme.h"
+#include "TrackPresets.h"
 
 namespace fc
 {
@@ -47,6 +48,7 @@ public:
     std::function<void()> onJoinRequest;
     /** Effetti sullo spezzone: index < 0 aggiunge; altrimenti modifica o toglie quello alla posizione data (remove con index < 0 = tutti). */
     std::function<void (int64_t clipId, int index, bool remove)> onClipFxRequest;
+    std::function<void (int trackId)> onMatchRequest;   // = ORIG
     std::function<void (int op)> onProcessRequest;   // Direct Offline Processing dal menu del clip (tools::Op)
     std::function<void()> onSilenceRequest;
     std::function<void()> onSeparateRequest;
@@ -97,7 +99,7 @@ public:
 private:
     enum class Drag { None, Move, TrimL, TrimR, FadeIn, FadeOut, Marquee, RulerSeek, RulerLoop, ExportRange, Stretch, Trim, AutoSegment, TrackResize, VideoMove,
                       Slip, Pan, ZoomRect, TrackReorder, MarkerMove, AutoPoint, CueIn, CueOut, CueMove, Range, Comp, Warp, Scrub, Envelope, ClipGain };
-    enum class HitType { None, ExportBar, Ruler, Marker, Video, Header, HeaderGrip, HeaderAuto, HeaderAutoParam, HeaderTrim, HeaderMute, HeaderSolo, HeaderArm, HeaderMon, HeaderInput, TrackResize,
+    enum class HitType { None, ExportBar, Ruler, Marker, Video, Header, HeaderGrip, HeaderAuto, HeaderAutoParam, HeaderTrim, HeaderMute, HeaderSolo, HeaderArm, HeaderMon, HeaderInput, HeaderMatch, TrackResize,
                          Clip, ClipTrimL, ClipTrimR, ClipFadeIn, ClipFadeOut, Lane, GroupBar, HeaderLock, GlobalMute, GlobalSolo, GlobalVisibility };
     struct Hit { HitType type = HitType::None; int track = -1; int trackIndex = -1; int64_t clip = 0; int markerId = 0; int group = 0, groupPart = 0; /* 0 barra, 1 muto, 2 solo */ };
     struct Origin { int64_t id, start, offset, length, fadeIn, fadeOut; int track; };
@@ -141,6 +143,9 @@ private:
     juce::Rectangle<int> inputRect (int ti) const { return { narrowHeader() ? 143 : 160, laneTop (ti) + 36 + nameRow (ti), narrowHeader() ? 38 : 46, 18 }; }
     juce::Rectangle<int> monRect (int ti) const { return { narrowHeader() ? 120 : 134, laneTop (ti) + 36 + nameRow (ti), narrowHeader() ? 20 : 22, 18 }; }   // ascolto in cuffia, accanto all'ingresso
     juce::Rectangle<int> trimRect (int ti) const { return { headerW - knobW + 4, laneTop (ti) + 4, knobW - 10, 64 }; }   // manopola del guadagno in ingresso
+    // = ORIG sotto la manopola: solo sulle tracce abbastanza alte e non sulla Guida (che e' l'originale)
+    bool showsMatch (int ti) const { return shows (CtlTrim) && heightOf (ti) >= 92 && project.getSession().tracks[(size_t) ti].live->trackType.load() != TrackGuide; }
+    juce::Rectangle<int> matchRect (int ti) const { return { headerW - knobW + 2, laneTop (ti) + 72, knobW - 6, 18 }; }
     // intestazione stretta (layout Compatto): la riga AUTO / VOL / I / IN si stringe e finisce prima della manopola
     bool narrowHeader() const noexcept { return headerW < 250; }
     // vu-meter orizzontale in basso nell'intestazione: con la scala (traccia alta) o ridotto (traccia bassa)

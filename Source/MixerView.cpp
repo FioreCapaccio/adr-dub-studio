@@ -349,6 +349,9 @@ ChannelStrip::ChannelStrip (Project& p, PluginHost& h, std::shared_ptr<TrackLive
         invertBtn.setTooltip (TRANS ("Inverte la polarita' (fase) della traccia"));
         invertBtn.onClick = [this] { live->invert = invertBtn.getToggleState(); project.liveChanged(); };
         addAndMakeVisible (invertBtn);
+        matchBtn.setTooltip (TRANS ("Porta il volume di ogni spezzone a quello dell'originale (traccia Guida) nello stesso punto"));
+        matchBtn.onClick = [this] { if (onMatch) onMatch(); };
+        addChildComponent (matchBtn);
 
         routeBtn.setTooltip (TRANS ("Uscita della traccia: master oppure un bus di gruppo"));
         routeBtn.onClick = [this]
@@ -880,6 +883,8 @@ void ChannelStrip::resized()
         row.removeFromLeft (4);
         invertBtn.setBounds (row);
         r.removeFromTop (2);
+        matchBtn.setVisible (live->trackType.load() != TrackGuide);
+        if (matchBtn.isVisible()) { matchBtn.setBounds (r.removeFromTop (20).reduced (0, 1)); r.removeFromTop (2); }
     }
     else if (aux)
     {
@@ -1212,6 +1217,7 @@ void MixerView::rebuild()
     {
         auto s = std::make_unique<ChannelStrip> (project, host, t.live, t.id, false);
         s->onEq = [this, id = t.id] { openEq (id); };
+        s->onMatch = [this, id = t.id] { if (onMatchRequest) onMatchRequest (id); };
         content.addAndMakeVisible (*s);
         strips.push_back (std::move (s));
     }
