@@ -311,7 +311,7 @@ bool detectCuts (const juce::File& video, double sensitivity, const std::functio
                 CVPixelBufferLockBaseAddress (pb, kCVPixelBufferLock_ReadOnly);
                 const uint8_t* base = (const uint8_t*) CVPixelBufferGetBaseAddress (pb);
                 const size_t stride = CVPixelBufferGetBytesPerRow (pb);
-                const int w = (int) juce::jmin<size_t> (W, CVPixelBufferGetWidth (pb)), h = (int) juce::jmin<size_t> (H, CVPixelBufferGetHeight (pb));
+                const int w = (int) std::min<size_t> (W, CVPixelBufferGetWidth (pb)), h = (int) std::min<size_t> (H, CVPixelBufferGetHeight (pb));
                 std::fill (std::begin (hist), std::end (hist), 0.0);
                 for (int y = 0; y < h; ++y)
                     for (int x = 0; x < w; ++x)

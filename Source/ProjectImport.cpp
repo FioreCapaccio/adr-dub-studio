@@ -372,7 +372,7 @@ struct Compound
         std::vector<juce::uint32> fatSectors;
         for (int i = 0; i < 109; ++i) fatSectors.push_back (u32 (data + 76 + 4 * i));
         auto next = u32 (data + 68);
-        for (auto n = juce::jmin<size_t> (u32 (data + 72), total / sector); n > 0; --n)   // il numero arriva dal file
+        for (auto n = std::min<size_t> (u32 (data + 72), total / sector); n > 0; --n)   // il numero arriva dal file
         {
             const auto* s = sectorData (next);
             if (s == nullptr) break;

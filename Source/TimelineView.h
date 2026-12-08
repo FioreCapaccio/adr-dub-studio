@@ -194,6 +194,7 @@ private:
     void drawGroupBars (juce::Graphics&);
     bool groupAll (int groupId, bool solo) const;   // tutte le tracce del gruppo mute / in solo
     void showClipMenu (int64_t clipId);
+    void copyReverb (const Clip&);
     void showMarkerMenu (int markerId);
     void showExportBarMenu();
     void drawExportBar (juce::Graphics&);

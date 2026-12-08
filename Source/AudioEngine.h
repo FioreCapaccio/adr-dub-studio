@@ -213,7 +213,7 @@ public:
     /** Bip di conteggio ADR alle posizioni indicate (campioni sulla timeline, come si sente il materiale). */
     void setBeeps (const std::vector<int64_t>& positions)
     {
-        const int n = (int) juce::jmin<size_t> (positions.size(), (size_t) kMaxBeeps);
+        const int n = (int) std::min<size_t> (positions.size(), (size_t) kMaxBeeps);
         for (int i = 0; i < n; ++i) beepPos[i] = positions[(size_t) i];
         beepCount = n;
     }

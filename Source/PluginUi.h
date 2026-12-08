@@ -48,6 +48,7 @@ private:
     juce::OwnedArray<juce::TextButton> presetButtons;
     std::unique_ptr<juce::TextButton> learnButton;   // solo per la riduzione del rumore
     juce::Label learnStatus;
+    juce::TextButton copiedButton;
     void updateLearn();
     std::array<float, 3> shownMeter {};
     float shownMeterHold[3] = { 0, 0, 0 };

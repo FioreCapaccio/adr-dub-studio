@@ -2582,7 +2582,7 @@ private:
             for (size_t i = 0; i < l.size(); ++i)
                 l[i] = speech ? 0.05f * (float) std::sin (juce::MathConstants<double>::twoPi * 1000.0 * (double) i / sr) : 0.25f * (rnd.nextFloat() * 2.0f - 1.0f);
             r = l;
-            for (size_t i = 0; i < l.size(); i += 480) m.process (l.data() + i, r.data() + i, (int) juce::jmin<size_t> (480, l.size() - i));
+            for (size_t i = 0; i < l.size(); i += 480) m.process (l.data() + i, r.data() + i, (int) std::min<size_t> (480, l.size() - i));
         };
         Loudness::Meter speechOnly, gated, plain;
         for (auto* m : { &speechOnly, &gated, &plain }) m->prepare (sr);
@@ -3855,7 +3855,7 @@ private:
                     auto rp = std::make_shared<fc::takes::Plan> (fc::takes::plan (*realProject, fnd));
                     std::cout << "     cartella reale: " << (int) cues.size() << " cue, " << (int) fnd.size() << " file take, " << d2 << " copie ignorate, " << (int) rp->items.size() << " da importare su " << rp->cues << " cue" << std::endl;
                     for (auto& n : rp->notes) std::cout << "       " << n << std::endl;
-                    for (size_t i = 0; i < juce::jmin<size_t> (3, rp->items.size()); ++i)
+                    for (size_t i = 0; i < std::min<size_t> (3, rp->items.size()); ++i)
                         std::cout << "       " << rp->items[i].file.getFileName() << " cue " << rp->items[i].cueId << " take " << rp->items[i].takeNo << (rp->items[i].best ? " BEST" : "") << " pos " << (double) rp->items[i].startPos / 48000.0 << " s" << std::endl;
                     realProject->importTakes (rp->items, [this, next, rp] (juce::StringArray e, int n) { std::cout << "     importate " << n << " take, errori: " << e.joinIntoString ("; ") << std::endl; next(); });
                     return;
@@ -5314,6 +5314,44 @@ private:
           expect (tail > 0.001f && std::abs (o.getSample (0, 2400) - 1.0f) < 1.0e-3f && peak (o, 2401, 7200) < 1.0e-5f,
                   "riverbero: coda presente (" + juce::String (tail, 4) + "), con mix 0 passa solo il secco"); }
 
+        {   // ambienti pronti: i piccoli hanno code corte, chiesa e cattedrale lunghe, lo stadio risponde in ritardo
+            std::map<juce::String, double> seconds;
+            juce::StringArray report;
+            float early = 0.0f, dryStart = 0.0f;
+            for (auto& pr : FX::presets (FX::Reverb))
+            {
+                auto fx = make (FX::Reverb, {});
+                for (auto& v : pr.values)
+                    if (auto* p = fx->param (v.first)) p->setValueNotifyingHost (p->convertTo0to1 (v.second));
+                fx->prepareToPlay (sr, 512);
+                std::vector<float> pulse ((size_t) (14 * 48000), 0.0f);
+                pulse[4800] = 1.0f;
+                juce::AudioBuffer<float> r;
+                run (*fx, pulse, r);
+                r.setSample (0, 4800, 0.0f);   // via il diretto: resta la stanza
+                double total = 0.0, left = 0.0;
+                for (int i = 4800; i < r.getNumSamples(); ++i) total += (double) r.getSample (0, i) * r.getSample (0, i);
+                int i5 = 0, i25 = 0;
+                left = total;
+                for (int i = 4800; i < r.getNumSamples() && i25 == 0; ++i)   // T20 con l'integrale all'indietro
+                {
+                    left -= (double) r.getSample (0, i) * r.getSample (0, i);
+                    if (i5 == 0 && left < total * std::pow (10.0, -0.5)) i5 = i;
+                    if (left < total * std::pow (10.0, -2.5)) i25 = i;
+                }
+                seconds[pr.name] = 3.0 * (i25 - i5) / sr;
+                report.add (pr.name + " " + juce::String (seconds[pr.name], 2));
+                if (pr.name == "Stadio") early = peak (r, 4800, 4800 + 6000);
+                dryStart = juce::jmax (dryStart, std::abs (fx->getTailLengthSeconds() < seconds[pr.name] ? 1.0f : 0.0f));
+            }
+            std::cout << "     ambienti (secondi di coda): " << report.joinIntoString (", ") << std::endl;
+            expect (seconds.size() == 10 && seconds["Camera da letto"] < 0.8 && seconds["Soggiorno"] < 1.0 && seconds["Cucina"] < 1.0
+                        && seconds["Bagno"] > seconds["Cucina"] && seconds["Teatro"] > seconds["Bagno"] && seconds["Chiesa"] > 2.0
+                        && seconds["Cattedrale"] > seconds["Chiesa"] + 1.5 && seconds["Stadio"] > 2.0,
+                    "riverbero: gli ambienti pronti hanno code in ordine di grandezza");
+            expect (early < 1.0e-6f && dryStart == 0.0f, "riverbero: lo stadio risponde dopo 125 ms e ogni coda sta in quella dichiarata");
+        }
+
         { auto fx = make (FX::Delay, { { "time", 250.0f }, { "fb", 50.0f }, { "mix", 50.0f } });
           run (*fx, impulse (48000), o);
           expect (std::abs (o.getSample (0, 0) - 1.0f) < 1.0e-4f && std::abs (o.getSample (0, 12000) - 0.5f) < 1.0e-3f && peak (o, 24000, 24200) > 0.05f && std::abs (o.getSample (0, 6000)) < 1.0e-5f,
@@ -5502,6 +5540,85 @@ private:
             };
             const float at = gainAt (FX::bandHz (17)), far = gainAt (100.0);
             expect (std::abs (at - 12.0f) < 0.5f && std::abs (far) < 0.2f, "EQ curva: +" + juce::String (at, 1) + " dB sul punto alzato, " + juce::String (far, 2) + " dB a 100 Hz");
+        }
+        // clona riverbero: da frasi in una stanza nota si ritrovano durata e quantita', e l'effetto le rifa' su un'altra voce
+        {
+            namespace rc = fc::reverbclone;
+            const auto oldProfile = fc::settings().getValue ("clonedReverb"), oldName = fc::settings().getValue ("clonedReverbFrom");
+            juce::Random rnd (5);
+            std::vector<float> dry (12 * 48000, 0.0f);
+            for (int w = 0; w < 10; ++w)   // dieci "parole" di rumore con una pausa dopo ognuna
+                for (int i = 0, len = 9600 + 900 * w; i < len; ++i)
+                    dry[(size_t) (w * 55000 + i)] = 0.3f * (rnd.nextFloat() * 2.0f - 1.0f) * juce::jmin (1.0f, (float) i / 480.0f, (float) (len - i) / 2880.0f);   // si spegne in 60 ms, come una voce
+            auto room = [&] (float seconds, float amount)   // diretto + rumore che decade: scritta qui, non con il codice da provare
+            {
+                const int len = (int) (seconds * sr);
+                juce::AudioBuffer<float> ir (1, len);
+                double energy = 0.0;
+                for (int i = 0; i < len; ++i)
+                {
+                    const float v = (rnd.nextFloat() * 2.0f - 1.0f) * std::exp (-6.9078f * (float) i / (float) len);
+                    ir.setSample (0, i, i < 96 ? 0.0f : v);
+                    energy += i < 96 ? 0.0 : (double) v * v;
+                }
+                ir.applyGain ((float) std::sqrt (amount / energy));
+                ir.setSample (0, 0, 1.0f);
+                juce::dsp::Convolution conv;
+                conv.loadImpulseResponse (std::move (ir), sr, juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
+                conv.prepare ({ sr, 512, 1 });
+                auto out = dry;
+                for (size_t at = 0; at < out.size(); at += 512)
+                {
+                    float* d = out.data() + at;
+                    juce::dsp::AudioBlock<float> block (&d, 1, std::min<size_t> (512, out.size() - at));
+                    conv.process (juce::dsp::ProcessContextReplacing<float> (block));
+                }
+                return out;
+            };
+            auto measure = [&] (const std::vector<float>& v) { return rc::estimate (v.data(), (int) v.size(), sr); };
+            auto show = [] (const rc::Profile& p) { return p.valid() ? juce::String (p.typicalRt(), 2) + " s, " + juce::String (p.typicalDb(), 1) + " dB" : juce::String ("niente"); };
+
+            const auto small = measure (room (0.4f, 0.5f)), big = measure (room (1.2f, 0.5f)), faint = measure (room (1.2f, 0.12f));
+            expect (small.valid() && std::abs (small.typicalRt() - 0.4f) < 0.12f && std::abs (small.typicalDb() + 3.0f) < 4.0f,
+                    "clona riverbero: stanza piccola (0,40 s, -3 dB) misurata " + show (small));
+            expect (big.valid() && std::abs (big.typicalRt() - 1.2f) < 0.3f && std::abs (big.typicalDb() + 3.0f) < 4.0f,
+                    "clona riverbero: stanza grande (1,20 s, -3 dB) misurata " + show (big));
+            expect (faint.valid() && faint.typicalDb() < big.typicalDb() - 3.0f, "clona riverbero: con meno riverbero (-9 dB) il livello misurato scende: " + show (faint));
+            const auto clean = measure (dry);
+            expect (! clean.valid(), "clona riverbero: voce asciutta, niente da copiare (" + show (clean) + ")");
+
+            const auto wetBig = room (1.2f, 0.5f);
+            juce::AudioBuffer<float> source (1, (int) wetBig.size());
+            source.copyFrom (0, 0, wetBig.data(), (int) wetBig.size());
+            const auto copied = rc::copyFrom (source, 0, source.getNumSamples(), sr, "stanza");
+            auto fx = make (FX::CloneReverb, {});
+            fx->prepareToPlay (sr, 512);
+            juce::AudioBuffer<float> o, o2;
+            run (*fx, dry, o);
+            std::vector<float> cloned (o.getReadPointer (0), o.getReadPointer (0) + o.getNumSamples());
+            const auto again = measure (cloned);
+            expect (again.valid() && std::abs (again.typicalRt() - copied.typicalRt()) < 0.3f * copied.typicalRt() && std::abs (again.typicalDb() - copied.typicalDb()) < 4.0f,
+                    "clona riverbero: sulla voce asciutta rifa' quello copiato (" + show (copied) + " -> " + show (again) + ")");
+            expect (fx->getTailLengthSeconds() > 0.8, "clona riverbero: dichiara la coda per gli spezzoni (" + juce::String (fx->getTailLengthSeconds(), 2) + " s)");
+
+            juce::MemoryBlock state;
+            fx->getStateInformation (state);
+            fc::settings().removeValue ("clonedReverb");
+            auto empty = make (FX::CloneReverb, {});
+            run (*empty, dry, o2);
+            float d = 0.0f;
+            for (int i = 0; i < (int) dry.size(); ++i) d = juce::jmax (d, std::abs (o2.getSample (0, i) - dry[(size_t) i]));
+            expect (d == 0.0f, "clona riverbero senza niente di copiato: audio invariato");
+            empty->setStateInformation (state.getData(), (int) state.getSize());
+            empty->prepareToPlay (sr, 512);
+            fx->prepareToPlay (sr, 512);
+            run (*fx, dry, o);
+            run (*empty, dry, o2);
+            d = 0.0f;
+            for (int i = 0; i < (int) dry.size(); ++i) d = juce::jmax (d, std::abs (o2.getSample (0, i) - o.getSample (0, i)));
+            expect (d < 1.0e-5f && empty->clonedFrom() == "stanza", "clona riverbero: salvato col progetto suona uguale (scarto " + juce::String (d, 6) + ")");
+            fc::settings().setValue ("clonedReverb", oldProfile);
+            fc::settings().setValue ("clonedReverbFrom", oldName);
         }
         // riduzione del rumore: senza profilo non tocca nulla; imparato il fruscio lo abbassa e lascia il tono
         {
@@ -5741,6 +5858,15 @@ private:
                     nr->startLearn();
                     run (*fx, hiss, o);
                     nr->stopLearn();
+                }
+                if ((FX::Kind) k == FX::CloneReverb && dir.isNotEmpty())   // per l'immagine: un riverbero copiato
+                {
+                    const auto old = fc::settings().getValue ("clonedReverb"), oldName = fc::settings().getValue ("clonedReverbFrom");
+                    fc::settings().setValue ("clonedReverb", "0.9 0.85 0.8 0.75 0.7 0.55 0.4 0.3 0.3 0.3 0.25 0.2 0.15 0.1");
+                    fc::settings().setValue ("clonedReverbFrom", "originale scena 3");
+                    fx->useCopiedReverb();
+                    fc::settings().setValue ("clonedReverb", old);
+                    fc::settings().setValue ("clonedReverbFrom", oldName);
                 }
                 if ((FX::Kind) k == FX::CurveEq)   // per l'immagine: una curva vera
                     for (auto& v : std::vector (FX::presets (FX::CurveEq)[1].values))
@@ -6293,7 +6419,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.72.0"; }
+    const juce::String getApplicationVersion() override { return "2.73.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

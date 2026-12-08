@@ -1,0 +1,46 @@
+{
+ "it": [
+  [
+   "<li><b>Effetti integrati</b> (tredici):",
+   "<li><b>Effetti integrati</b> (quattordici):"
+  ],
+  [
+   "riduzione rumore, EQ a curva libera.</li>",
+   "riduzione rumore, EQ a curva libera, clona riverbero.</li>"
+  ],
+  [
+   "<p><b>Effetti su un singolo spezzone.</b>",
+   "<p><b>Clona riverbero.</b> Misura il riverbero di uno spezzone, per esempio la presa diretta, e lo rifà sul doppiaggio.</p><ol><li>Clic destro sullo spezzone da imitare, poi <b>Copia il riverbero</b>. Per misurarne solo un tratto, selezionalo prima con lo strumento Range. Compare la durata della coda e il livello del riverbero.</li><li>Aggiungi l'effetto <b>Clona riverbero</b> alla traccia (inserto) o allo spezzone di destinazione.</li><li>Ritocca a orecchio <b>Quantità</b>, <b>Durata</b> (50–200%) e <b>Pre-ritardo</b>. Il grafico mostra la durata della coda per frequenza.</li></ol><ul><li>Servono diverse frasi seguite da brevi pause, senza musica né rumori forti. Con una voce quasi asciutta (coda sotto circa 0,2 s) non c'è niente da copiare.</li><li>Non è una copia identica della stanza: rifà la durata e la quantità di riverbero, non le singole riflessioni, il fruscio di fondo o il colore del microfono. Il pre-ritardo non viene misurato (parte da 10 ms).</li><li>Ogni effetto salva nella sessione il riverbero con cui è stato creato. Dopo averne copiato un altro, <b>USA L'ULTIMO COPIATO</b> lo porta nell'effetto aperto.</li></ul><p><b>Effetti su un singolo spezzone.</b>"
+  ],
+  [
+   "Con riverbero, delay e voci ambientate la coda",
+   "Con riverbero, clona riverbero, delay e voci ambientate la coda"
+  ],
+  [
+   "<li><b>Pitch voce</b>:",
+   "<li><b>Riverbero</b>: dieci ambienti pronti (cucina, soggiorno, camera da letto, bagno, corridoio, garage, teatro, chiesa, cattedrale, stadio) come punto di partenza; si ritoccano con le manopole, compreso il <b>Pre-ritardo</b>, cioè quanto tarda la stanza a rispondere.</li><li><b>Pitch voce</b>:"
+  ]
+ ],
+ "en": [
+  [
+   "<li><b>Built-in effects</b> (thirteen):",
+   "<li><b>Built-in effects</b> (fourteen):"
+  ],
+  [
+   "noise reduction, freehand curve EQ.</li>",
+   "noise reduction, freehand curve EQ, clone reverb.</li>"
+  ],
+  [
+   "<p><b>Effects on a single clip.</b>",
+   "<p><b>Clone reverb.</b> Measures the reverb of a clip, for example the location sound, and recreates it on the dubbed voice.</p><ol><li>Right-click the clip to imitate, then <b>Copy reverb</b>. To measure only a stretch, select it first with the Range tool. The tail length and reverb level are shown.</li><li>Add the <b>Clone reverb</b> effect to the destination track (insert) or clip.</li><li>Adjust <b>Amount</b>, <b>Length</b> (50–200%) and <b>Pre-delay</b> by ear. The graph shows the tail length by frequency.</li></ol><ul><li>Use several phrases followed by short pauses, without music or loud noise. With an almost dry voice (tail below about 0.2 s) there is nothing to copy.</li><li>It is not an identical copy of the room: it recreates the length and amount of reverb, not the individual reflections, the background noise or the microphone colour. Pre-delay is not measured (it starts at 10 ms).</li><li>Each effect saves in the session the reverb it was created with. After copying another one, <b>USE THE LAST COPIED</b> brings it into the open effect.</li></ul><p><b>Effects on a single clip.</b>"
+  ],
+  [
+   "With reverb, delay and voice scenes the tail",
+   "With reverb, clone reverb, delay and voice scenes the tail"
+  ],
+  [
+   "<li><b>Voice pitch</b>:",
+   "<li><b>Reverb</b>: ten ready-made spaces (kitchen, living room, bedroom, bathroom, corridor, garage, theatre, church, cathedral, stadium) as a starting point; adjust them with the knobs, including <b>Pre-delay</b>, how late the room answers.</li><li><b>Voice pitch</b>:"
+  ]
+ ]
+}

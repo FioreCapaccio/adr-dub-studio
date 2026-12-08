@@ -3,6 +3,7 @@
 #include "TrackIcons.h"
 #include "AdrImport.h"
 #include "VideoSupport.h"
+#include "ReverbClone.h"
 
 namespace fc
 {
@@ -3379,6 +3380,23 @@ void TimelineView::showTrackMenu (int trackId)
     });
 }
 
+void TimelineView::copyReverb (const Clip& c)
+{
+    if (c.asset == nullptr) return;
+    // con una selezione Range sulla traccia dello spezzone si misura solo quel tratto
+    int ti = -1;
+    project.findClip (c.id, &ti);
+    int64_t a = c.start, b = c.end();
+    const auto& rg = project.range;
+    if (rg.valid() && ti >= rg.first && ti <= rg.last && rg.a < b && rg.b > a) { a = juce::jmax (a, rg.a); b = juce::jmin (b, rg.b); }
+    const auto name = c.name.isNotEmpty() ? c.name : c.asset->name;
+    const auto p = reverbclone::copyFrom (c.asset->audio, c.offset + a - c.start, c.offset + b - c.start, project.getSampleRate(), name);
+    juce::AlertWindow::showMessageBoxAsync (p.valid() ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon, TRANS ("Copia il riverbero"),
+        p.valid() ? TRANS ("Riverbero copiato da ") + name + "\n" + TRANS ("Coda: ") + juce::String (p.typicalRt(), 2) + " s, " + TRANS ("livello: ") + juce::String (juce::roundToInt (p.typicalDb())) + " dB\n\n"
+                        + TRANS ("Ora aggiungi l'effetto \"Clona riverbero\" alla traccia o allo spezzone di destinazione.")
+                  : juce::String (TRANS ("Qui non si riesce a misurare un riverbero. Serve un tratto con diverse frasi seguite da brevi pause, senza musica; se la voce e' asciutta non c'e' niente da copiare.")));
+}
+
 void TimelineView::showClipMenu (int64_t clipId)
 {
     juce::PopupMenu m;
@@ -3418,6 +3436,7 @@ void TimelineView::showClipMenu (int64_t clipId)
             fxMenu.addItem (81, TRANS ("Togli tutti gli effetti"));
         }
         m.addSubMenu (TRANS ("Effetti sullo spezzone"), fxMenu);
+        m.addItem (90, TRANS ("Copia il riverbero"), cl->asset != nullptr && ! cl->asset->offline);
     }
     m.addItem (12, TRANS ("Unisci i clip selezionati (JOIN)"), project.joinableGroups (project.selection) > 0);
     {
@@ -3455,6 +3474,11 @@ void TimelineView::showClipMenu (int64_t clipId)
         if (r >= 60 && r <= 81)
         {
             if (safe->onClipFxRequest) safe->onClipFxRequest (clipId, r == 60 || r == 81 ? -1 : r >= 71 ? r - 71 : r - 61, r >= 71);
+            return;
+        }
+        if (r == 90)
+        {
+            if (c != nullptr) safe->copyReverb (*c);
             return;
         }
         switch (r)

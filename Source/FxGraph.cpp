@@ -128,6 +128,14 @@ void FxGraph::addHandles()
             d.xValue = [this] (float x) { return (0.9f - (x - top.getX()) / top.getWidth()) / 0.8f; };
             break;
         }
+        case BuiltinFx::CloneReverb:
+        {
+            auto& a = add (Handle::Dot, "length", "amount", TRANS ("Durata") + " / " + TRANS ("Quantita'"));
+            a.pos = [this] { return juce::Point<float> (top.getX() + top.getWidth() * (0.1f + 0.8f * (value ("length") - 50.0f) / 150.0f), topY (value ("amount"), -24.0f, 18.0f)); };
+            a.xValue = [this] (float x) { return 50.0f + ((x - top.getX()) / top.getWidth() - 0.1f) / 0.8f * 150.0f; };
+            a.yValue = [this] (float y) { return topValue (y, -24.0f, 18.0f); };
+            break;
+        }
         case BuiltinFx::Delay:
         {
             auto& a = add (Handle::Dot, "time", "mix", TRANS ("Tempo") + " / Mix");
@@ -626,6 +634,32 @@ void FxGraph::paintTop (juce::Graphics& g)
             g.setFont (font (9.5f, true));
             g.drawText (TRANS ("uscita"), top.reduced (7.0f, 5.0f).toNearestInt(), juce::Justification::topLeft);
             g.drawText (TRANS ("ingresso"), top.reduced (7.0f, 5.0f).toNearestInt(), juce::Justification::bottomRight);
+            break;
+        }
+        case BuiltinFx::CloneReverb:   // durata della coda per ottava
+        {
+            const auto& p = fx.clonedReverb();
+            g.setColour (screenInk);
+            if (! p.valid())
+            {
+                g.setFont (font (13.0f, true));
+                g.drawFittedText (TRANS ("Nessun riverbero copiato: clic destro su uno spezzone, Copia il riverbero"), top.reduced (20.0f).toNearestInt(), juce::Justification::centredBottom, 2);
+                break;
+            }
+            const float scale = value ("length") * 0.01f, most = juce::jmax (1.0f, p.longest() * scale);
+            const float w = top.getWidth() / (float) reverbclone::numBands, base = top.getBottom() - 16.0f;
+            g.setFont (font (10.0f, true));
+            g.drawText (TRANS ("coda per frequenza - copiato da ") + fx.clonedFrom(), top.reduced (8.0f, 5.0f).toNearestInt(), juce::Justification::topLeft, true);
+            for (int b = 0; b < reverbclone::numBands; ++b)
+            {
+                const float seconds = p.rt[(size_t) b] * scale, h = (base - top.getY() - 38.0f) * seconds / most, x = top.getX() + w * (float) b;
+                g.setColour (accent.withAlpha (0.55f));
+                g.fillRoundedRectangle (x + w * 0.2f, base - h, w * 0.6f, h, 3.0f);
+                g.setColour (screenInk);
+                g.drawText (juce::String (seconds, 2) + " s", (int) x, (int) (base - h) - 13, (int) w, 12, juce::Justification::centred);
+                const float hz = reverbclone::bandHz (b);
+                g.drawText (hz >= 1000.0f ? juce::String ((int) (hz / 1000.0f)) + "k" : juce::String ((int) hz), (int) x, (int) base + 2, (int) w, 12, juce::Justification::centred);
+            }
             break;
         }
         default: break;

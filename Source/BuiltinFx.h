@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "PitchShifter.h"
+#include "ReverbClone.h"
 #include "Spectral.h"
 #include <array>
 #include <vector>
@@ -13,7 +14,7 @@ namespace fc
 class BuiltinFx : public juce::AudioProcessor
 {
 public:
-    enum Kind { Filter, DeEsser, Gate, Multiband, Reverb, Delay, Saturator, Chorus, Pitch, Scene, Compressor, Denoise, CurveEq, numKinds };
+    enum Kind { Filter, DeEsser, Gate, Multiband, Reverb, Delay, Saturator, Chorus, Pitch, Scene, Compressor, Denoise, CurveEq, CloneReverb, numKinds };
     static constexpr const char* formatName = "ADR Built-in";
 
     explicit BuiltinFx (Kind);
@@ -48,6 +49,13 @@ public:
     float curveDbAt (float hz) const noexcept;
     /** Riduzione del rumore (nullptr per gli altri effetti): l'editor la usa per imparare e disegnare il profilo. */
     NoiseReducer* noiseReducer() const noexcept { return reducer.get(); }
+    // Clona riverbero: il profilo copiato da uno spezzone (clic destro > Copia il riverbero)
+    const reverbclone::Profile& clonedReverb() const noexcept { return cloned; }
+    const juce::String& clonedFrom() const noexcept { return clonedName; }
+    /** Prende l'ultimo riverbero copiato. */
+    void useCopiedReverb();
+    /** Ricostruisce la risposta all'impulso se profilo, durata o pre-ritardo sono cambiati (mai dal thread audio). */
+    void refreshReverb (bool force = false);
     /** Risposta in ampiezza (dB) del filtro HP/LP (e della risonanza delle voci ambientate) alla frequenza hz, per disegnare la curva. */
     float filterResponseDb (float hz) const;
     /** Descrizione da salvare nella sessione (format "ADR Built-in", identificatore "builtin:<id>"). */
@@ -115,6 +123,7 @@ private:
     void doCompressor (juce::AudioBuffer<float>&);
     void doDenoise (juce::AudioBuffer<float>&);
     void doCurveEq (juce::AudioBuffer<float>&);
+    void doCloneReverb (juce::AudioBuffer<float>&);
 
     void process (juce::AudioBuffer<float>&);
 
@@ -141,6 +150,7 @@ private:
     float mbXo1 = -1.0f, mbXo2 = -1.0f;
     // riverbero, delay, chorus
     juce::Reverb reverb;
+    float reverbDry = -1.0f;
     std::array<std::vector<float>, 2> ring;
     int ringPos = 0;
     float delayNow = -1.0f;
@@ -156,6 +166,11 @@ private:
     std::unique_ptr<NoiseReducer> reducer;   // solo per la riduzione del rumore
     std::unique_ptr<Stft> curveStft;         // solo per l'EQ a curva libera
     std::vector<float> curveGain;
+    std::unique_ptr<juce::dsp::Convolution> convolution;   // solo per il riverbero clonato
+    juce::AudioBuffer<float> wetBuffer;
+    reverbclone::Profile cloned;
+    juce::String clonedName, builtKey;
+    std::atomic<bool> hasImpulse { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BuiltinFx)
 };

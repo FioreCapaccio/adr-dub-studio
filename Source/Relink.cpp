@@ -29,7 +29,7 @@ Result search (juce::AudioFormatManager& fm, const Session& s, const juce::File&
     int done = 0;
     for (auto& a : missing)
     {
-        if (progress && ! progress ((double) done / (double) juce::jmax<size_t> (1, missing.size()))) break;
+        if (progress && ! progress ((double) done / (double) std::max<size_t> (1, missing.size()))) break;
         ++done;
         auto range = index.equal_range (a->file.getFileName().toLowerCase());
         bool ok = false, shortFile = false;

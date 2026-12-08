@@ -748,7 +748,7 @@ void Project::importTakes (std::vector<TakeFile> items, std::function<void (juce
         int n = 0;
         for (auto& it : items)
         {
-            setTask (TRANS ("Importo le take registrate"), (float) n++ / (float) juce::jmax<size_t> (1, items.size()));
+            setTask (TRANS ("Importo le take registrate"), (float) n++ / (float) std::max<size_t> (1, items.size()));
             juce::String err;
             auto a = loadAsset (*fm, it.file, rate, err);
             if (a == nullptr) errors.add (err);
@@ -2109,7 +2109,7 @@ void Project::exportPackage (const juce::File& zip, const std::vector<int>& only
         int k = 0;
         for (auto& path : files)
         {
-            setTask (TRANS ("Preparo il pacchetto"), (float) k++ / (float) juce::jmax<size_t> (1, files.size()) * 0.8f);
+            setTask (TRANS ("Preparo il pacchetto"), (float) k++ / (float) std::max<size_t> (1, files.size()) * 0.8f);
             const juce::File src (path);
             if (! src.existsAsFile()) { err += (err.isEmpty() ? "" : "\n") + juce::String (TRANS ("File non trovato (non incluso): ")) + path; continue; }
             const auto rel = "Media/" + juce::String (k).paddedLeft ('0', 3) + "_" + juce::File::createLegalFileName (src.getFileName());
@@ -2164,7 +2164,7 @@ void Project::saveToFolder (const juce::File& folder, std::function<void (juce::
         int k = 0;
         for (auto& path : files)
         {
-            setTask (TRANS ("Salvo tutto nella cartella"), (float) k++ / (float) juce::jmax<size_t> (1, files.size()) * 0.95f);
+            setTask (TRANS ("Salvo tutto nella cartella"), (float) k++ / (float) std::max<size_t> (1, files.size()) * 0.95f);
             const juce::File src (path);
             if (! src.existsAsFile()) { err += (err.isEmpty() ? "" : "\n") + juce::String (TRANS ("File non trovato (non copiato): ")) + path; continue; }
             juce::File dest = src;

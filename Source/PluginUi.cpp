@@ -8,7 +8,7 @@ namespace
 {
 juce::Colour kindColour (BuiltinFx::Kind k)
 {
-    static const int idx[BuiltinFx::numKinds] = { 4, 1, 3, 5, 6, 2, 0, 7, 6, 1, 3, 4, 2 };   // dalla palette delle tracce
+    static const int idx[BuiltinFx::numKinds] = { 4, 1, 3, 5, 6, 2, 0, 7, 6, 1, 3, 4, 2, 6 };   // dalla palette delle tracce
     return trackPalette[idx[k]];
 }
 } // namespace
@@ -72,6 +72,20 @@ BuiltinEditor::BuiltinEditor (BuiltinFx& f, std::atomic<bool>& byp, std::functio
         learnStatus.setMinimumHorizontalScale (0.7f);
         addAndMakeVisible (learnStatus);
         updateLearn();
+        y += 34 + gap;
+    }
+
+    if (fx.getKind() == BuiltinFx::CloneReverb)
+    {
+        copiedButton.setButtonText (TRANS ("USA L'ULTIMO COPIATO"));
+        copiedButton.setBounds (margin, y, 220, 34);
+        copiedButton.onClick = [this]
+        {
+            fx.useCopiedReverb();
+            if (bypassChanged) bypassChanged();   // va salvato col progetto
+            graph->repaint();
+        };
+        addAndMakeVisible (copiedButton);
         y += 34 + gap;
     }
 
@@ -204,6 +218,7 @@ void BuiltinEditor::timerCallback()
         presetButtons[i]->setToggleState (same, juce::dontSendNotification);
     }
     if (learnButton != nullptr) updateLearn();
+    fx.refreshReverb();   // durata e pre-ritardo cambiati con le manopole
     graph->refresh();
 }
 

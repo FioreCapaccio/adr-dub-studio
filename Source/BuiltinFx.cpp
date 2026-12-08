@@ -5,7 +5,7 @@ namespace fc
 {
 namespace
 {
-const char* const kIds[BuiltinFx::numKinds] = { "filter", "deesser", "gate", "multiband", "reverb", "delay", "saturator", "chorus", "pitch", "scene", "comp", "denoise", "curveeq" };
+const char* const kIds[BuiltinFx::numKinds] = { "filter", "deesser", "gate", "multiband", "reverb", "delay", "saturator", "chorus", "pitch", "scene", "comp", "denoise", "curveeq", "clonereverb" };
 
 juce::String u8 (const char* s) { return juce::String (juce::CharPointer_UTF8 (s)); }
 
@@ -67,6 +67,7 @@ BuiltinFx::BuiltinFx (Kind k)
             addFloat ("damp", TRANS ("Smorzamento"), 0.0f, 1.0f, 0.5f);                           // 1
             addFloat ("width", TRANS ("Larghezza"), 0.0f, 1.0f, 1.0f);                            // 2
             addFloat ("mix", TRANS ("Mix"), 0.0f, 100.0f, 25.0f, " %");                           // 3
+            addFloat ("pre", TRANS ("Pre-ritardo"), 0.0f, 200.0f, 0.0f, " ms");                   // 4: quanto tarda la stanza a rispondere
             break;
         case Delay:
             addFloat ("time", TRANS ("Tempo"), 1.0f, 1500.0f, 250.0f, " ms", 300.0f);             // 0
@@ -121,6 +122,13 @@ BuiltinFx::BuiltinFx (Kind k)
                 addFloat (bandId (i), juce::String (juce::roundToInt (bandHz (i))) + " Hz", -18.0f, 18.0f, 0.0f, " dB");
             addFloat ("out", TRANS ("Uscita"), -12.0f, 12.0f, 0.0f, " dB");                        // 31
             curveStft = std::make_unique<Stft>();
+            break;
+        case CloneReverb:
+            addFloat ("amount", TRANS ("Quantita'"), -18.0f, 12.0f, 0.0f, " dB");                  // 0: rispetto a quella copiata
+            addFloat ("length", TRANS ("Durata"), 50.0f, 200.0f, 100.0f, " %");                    // 1
+            addFloat ("pre", TRANS ("Pre-ritardo"), 0.0f, 100.0f, 10.0f, " ms");                   // 2
+            convolution = std::make_unique<juce::dsp::Convolution>();
+            useCopiedReverb();
             break;
         default: break;
     }
@@ -183,6 +191,7 @@ juce::String BuiltinFx::kindName (Kind k)
         case Compressor: return TRANS ("Compressore");
         case Denoise:   return TRANS ("Riduzione rumore");
         case CurveEq:   return TRANS ("EQ a curva libera");
+        case CloneReverb: return TRANS ("Clona riverbero");
         default:        return {};
     }
 }
@@ -204,6 +213,7 @@ juce::String BuiltinFx::kindHelp (Kind k)
         case Compressor: return TRANS ("Riduce i picchi sopra la soglia: voce piu' uniforme e presente.");
         case Denoise:   return TRANS ("Impara il rumore di fondo da un tratto senza voce, poi lo toglie.");
         case CurveEq:   return TRANS ("Disegna col mouse l'equalizzazione sopra lo spettro della voce.");
+        case CloneReverb: return TRANS ("Rifa' il riverbero di uno spezzone: prima clic destro su quello, Copia il riverbero.");
         default:        return {};
     }
 }
@@ -251,13 +261,14 @@ juce::String BuiltinFx::kindCategory (Kind k)
         case Compressor: return TRANS ("Dinamica");
         case Denoise:   return TRANS ("Restauro");
         case CurveEq:   return TRANS ("Filtro");
+        case CloneReverb: return TRANS ("Spazio");
         default:        return {};
     }
 }
 
 juce::String BuiltinFx::kindBadge (Kind k)
 {
-    static const char* const b[numKinds] = { "HP", "DS", "GT", "MB", "RV", "DL", "ST", "CH", "PT", "AM", "CP", "NR", "EQ" };
+    static const char* const b[numKinds] = { "HP", "DS", "GT", "MB", "RV", "DL", "ST", "CH", "PT", "AM", "CP", "NR", "EQ", "CR" };
     return b[k];
 }
 
@@ -274,7 +285,7 @@ std::vector<BuiltinFx::Group> BuiltinFx::layout (Kind k)
                                  { TRANS ("Bassi"), { { "lowThr", TRANS ("Soglia") }, { "lowRatio", TRANS ("Rapporto") }, { "lowGain", TRANS ("Guadagno") } }, 0, true },
                                  { TRANS ("Medi"), { { "midThr", TRANS ("Soglia") }, { "midRatio", TRANS ("Rapporto") }, { "midGain", TRANS ("Guadagno") } }, 1 },
                                  { TRANS ("Alti"), { { "highThr", TRANS ("Soglia") }, { "highRatio", TRANS ("Rapporto") }, { "highGain", TRANS ("Guadagno") } }, 2 } };
-        case Reverb:    return { { TRANS ("Ambiente"), { { "size", TRANS ("Dimensione") }, { "damp", TRANS ("Smorzamento") }, { "width", TRANS ("Larghezza") } }, -1 },
+        case Reverb:    return { { TRANS ("Ambiente"), { { "size", TRANS ("Dimensione") }, { "damp", TRANS ("Smorzamento") }, { "width", TRANS ("Larghezza") }, { "pre", TRANS ("Pre-ritardo") } }, -1 },
                                  { TRANS ("Uscita"), { { "mix", TRANS ("Mix") } }, -1 } };
         case Delay:     return { { TRANS ("Eco"), { { "time", TRANS ("Tempo") }, { "fb", TRANS ("Feedback") }, { "mix", TRANS ("Mix") } }, -1 },
                                  { TRANS ("Stereo"), { { "pingpong", TRANS ("Ping-pong") } }, -1 } };
@@ -294,12 +305,30 @@ std::vector<BuiltinFx::Group> BuiltinFx::layout (Kind k)
         case Denoise:   return { { TRANS ("Riduzione"), { { "red", TRANS ("Riduzione") }, { "sens", TRANS ("Sensibilita'") } }, 0 },
                                  { TRANS ("Tempi"), { { "smooth", TRANS ("Morbidezza") } }, -1 } };
         case CurveEq:   return { { TRANS ("Uscita"), { { "out", TRANS ("Livello") } }, -1 } };
+        case CloneReverb: return { { TRANS ("Riverbero copiato"), { { "amount", TRANS ("Quantita'") }, { "length", TRANS ("Durata") }, { "pre", TRANS ("Pre-ritardo") } }, -1 } };
         default:        return {};
     }
 }
 
 std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
 {
+    if (k == Reverb)
+    {
+        auto room = [] (juce::String name, float size, float damp, float width, float mix, float pre)
+        {
+            return Preset { std::move (name), { { "size", size }, { "damp", damp }, { "width", width }, { "mix", mix }, { "pre", pre } } };
+        };
+        return { room (TRANS ("Cucina"),          0.12f, 0.25f, 0.6f, 18.0f,   2.0f),
+                 room (TRANS ("Soggiorno"),       0.08f, 0.75f, 0.8f, 14.0f,   5.0f),
+                 room (TRANS ("Camera da letto"), 0.0f,  1.0f,  0.7f,  8.0f,   3.0f),
+                 room (TRANS ("Bagno"),           0.38f, 0.1f,  0.6f, 28.0f,   1.0f),
+                 room (TRANS ("Corridoio"),       0.55f, 0.35f, 0.3f, 25.0f,  10.0f),
+                 room (TRANS ("Garage"),          0.64f, 0.2f,  0.9f, 24.0f,  14.0f),
+                 room (TRANS ("Teatro"),          0.72f, 0.6f,  1.0f, 18.0f,  22.0f),
+                 room (TRANS ("Chiesa"),          0.85f, 0.45f, 1.0f, 30.0f,  35.0f),
+                 room (TRANS ("Cattedrale"),      0.95f, 0.35f, 1.0f, 36.0f,  60.0f),
+                 room (TRANS ("Stadio"),          0.89f, 0.7f,  1.0f, 24.0f, 130.0f) };
+    }
     if (k == Scene)
     {
         auto scene = [] (juce::String name, float hp, float lp, float res, float resGain, float drive, float noise, float room, float out)
@@ -393,13 +422,14 @@ double BuiltinFx::getTailLengthSeconds() const
 {
     switch (kind)
     {
-        case Reverb: return 4.0;
+        case Reverb: return get (4) * 0.001 + juce::jmax (4.0, 0.11 / -std::log10 (0.7 + 0.28 * get (0)));   // i -60 dB dei filtri a pettine piu' lunghi
         case Delay:  return 6.0;
         case Chorus: return 0.05;
         case Pitch:  return 0.2;
         case Scene:  return 1.5;
         case Denoise:
         case CurveEq: return 0.1;
+        case CloneReverb: return cloned.valid() ? get (2) * 0.001 + cloned.longest() * get (1) * 0.01 : 0.0;
         default:     return 0.0;
     }
 }
@@ -410,6 +440,7 @@ void BuiltinFx::getStateInformation (juce::MemoryBlock& dest)
     juce::XmlElement x ("fx");
     for (auto* p : params) x.setAttribute (p->getParameterID(), (double) p->getValue());
     if (reducer != nullptr) x.setAttribute ("noiseProfile", reducer->save());
+    if (convolution != nullptr) { x.setAttribute ("reverbProfile", cloned.save()); x.setAttribute ("reverbFrom", clonedName); }
     copyXmlToBinary (x, dest);
 }
 
@@ -421,15 +452,41 @@ void BuiltinFx::setStateInformation (const void* data, int size)
         for (auto* p : params)
             if (x->hasAttribute (p->getParameterID()))
                 p->setValueNotifyingHost ((float) x->getDoubleAttribute (p->getParameterID()));
+        if (convolution != nullptr)
+        {
+            cloned = reverbclone::Profile::load (x->getStringAttribute ("reverbProfile"));
+            clonedName = x->getStringAttribute ("reverbFrom");
+            refreshReverb();
+        }
     }
 }
 
+void BuiltinFx::useCopiedReverb()
+{
+    cloned = reverbclone::Profile::load (settings().getValue ("clonedReverb"));
+    clonedName = settings().getValue ("clonedReverbFrom");
+    refreshReverb();
+}
+
+void BuiltinFx::refreshReverb (bool force)
+{
+    if (convolution == nullptr) return;
+    const auto key = cloned.save() + "|" + juce::String (get (1), 1) + "|" + juce::String (get (2), 1) + "|" + juce::String (rate);
+    if (! force && key == builtKey) return;
+    builtKey = key;
+    hasImpulse = cloned.valid();
+    if (cloned.valid())
+        convolution->loadImpulseResponse (reverbclone::impulse (cloned, rate, get (1) * 0.01f, get (2)), rate, juce::dsp::Convolution::Stereo::yes,
+                                          juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
+}
+
 //==============================================================================
-void BuiltinFx::prepareToPlay (double r, int)
+void BuiltinFx::prepareToPlay (double r, int maxBlock)
 {
     rate = r;
     reverb.setSampleRate (rate);
-    const double seconds = kind == Delay ? 1.6 : kind == Chorus ? 0.1 : 0.0;
+    const double seconds = kind == Delay ? 1.6 : kind == Chorus ? 0.1 : kind == Reverb ? 0.21 : 0.0;
+    if (kind == Reverb) wetBuffer.setSize (2, juce::jmax (16, maxBlock));
     for (auto& rg : ring) rg.assign ((size_t) (seconds * rate) + 4, 0.0f);
     if (shifter != nullptr)
     {
@@ -447,6 +504,13 @@ void BuiltinFx::prepareToPlay (double r, int)
         curveGain.assign ((size_t) curveStft->size() / 2 + 1, 1.0f);
         setLatencySamples (curveStft->size());
     }
+    if (convolution != nullptr)
+    {
+        const int block = juce::jmax (16, maxBlock);
+        wetBuffer.setSize (2, block);
+        refreshReverb (true);   // prima di prepare(): cosi' l'impulso e' pronto dal primo campione, anche nell'export
+        convolution->prepare ({ rate, (juce::uint32) block, 2 });
+    }
     reset();
 }
 
@@ -460,12 +524,14 @@ void BuiltinFx::reset()
     mbGr = {}; mbXo1 = mbXo2 = -1.0f;
     for (auto& m : meters) m = 0.0f;
     reverb.reset();
+    reverbDry = -1.0f;
     for (auto& rg : ring) std::fill (rg.begin(), rg.end(), 0.0f);
     ringPos = 0;
     delayNow = -1.0f;
     fbLp = {};
     lfoPhase = 0.0;
     if (shifter != nullptr) shifter->reset();
+    if (convolution != nullptr) convolution->reset();
     for (auto& f : peak) f.reset();
     lastRes = lastResGain = -1.0f;
     noiseGate = compGr = 0.0f;
@@ -525,6 +591,7 @@ void BuiltinFx::process (juce::AudioBuffer<float>& b)
         case Compressor: doCompressor (b); break;
         case Denoise:   doDenoise (b); break;
         case CurveEq:   doCurveEq (b); break;
+        case CloneReverb: doCloneReverb (b); break;
         default: break;
     }
 }
@@ -687,10 +754,30 @@ void BuiltinFx::doReverb (juce::AudioBuffer<float>& b)
     p.damping = get (1);
     p.width = get (2);
     p.wetLevel = mix * 0.5f;           // juce::Reverb moltiplica dry per 2 e wet per 3
-    p.dryLevel = (1.0f - mix) * 0.5f;
+    p.dryLevel = 0.0f;                 // il diretto lo si somma qui: il pre-ritardo tocca solo la stanza
     p.freezeMode = 0.0f;
     reverb.setParameters (p);
-    reverb.processStereo (b.getWritePointer (0), b.getWritePointer (1), b.getNumSamples());
+    const int len = (int) ring[0].size();
+    if (len == 0) return;
+    const int delay = juce::jlimit (0, len - 1, (int) (get (4) * 0.001f * (float) rate));
+    for (int at = 0; at < b.getNumSamples(); at += wetBuffer.getNumSamples())
+    {
+        const int n = juce::jmin (wetBuffer.getNumSamples(), b.getNumSamples() - at);
+        for (int i = 0; i < n; ++i, ringPos = (ringPos + 1) % len)
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                ring[(size_t) ch][(size_t) ringPos] = b.getSample (ch, at + i);
+                wetBuffer.setSample (ch, i, ring[(size_t) ch][(size_t) ((ringPos - delay + len) % len)]);
+            }
+        reverb.processStereo (wetBuffer.getWritePointer (0), wetBuffer.getWritePointer (1), n);
+        const float dry = 1.0f - mix;
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            b.applyGainRamp (ch, at, n, reverbDry < 0.0f ? dry : reverbDry, dry);
+            b.addFrom (ch, at, wetBuffer, ch, 0, n);
+        }
+        reverbDry = dry;
+    }
 }
 
 void BuiltinFx::doDelay (juce::AudioBuffer<float>& b)
@@ -871,5 +958,19 @@ void BuiltinFx::doCurveEq (juce::AudioBuffer<float>& b)
         curveStft->applyGains (curveGain.data());
     });
     b.applyGain (out);
+}
+
+void BuiltinFx::doCloneReverb (juce::AudioBuffer<float>& b)
+{
+    if (! hasImpulse.load() || wetBuffer.getNumSamples() == 0) return;
+    const float gain = dbToGain (get (0));
+    for (int at = 0; at < b.getNumSamples(); at += wetBuffer.getNumSamples())
+    {
+        const int n = juce::jmin (wetBuffer.getNumSamples(), b.getNumSamples() - at);
+        for (int c = 0; c < 2; ++c) wetBuffer.copyFrom (c, 0, b, c, at, n);
+        auto block = juce::dsp::AudioBlock<float> (wetBuffer).getSubBlock (0, (size_t) n);
+        convolution->process (juce::dsp::ProcessContextReplacing<float> (block));
+        for (int c = 0; c < 2; ++c) b.addFrom (c, at, wetBuffer, c, 0, n, gain);
+    }
 }
 } // namespace fc
