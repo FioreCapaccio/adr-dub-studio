@@ -26,6 +26,20 @@ EqEditor::EqEditor (Project& p, std::shared_ptr<TrackLive> l, std::function<doub
     };
     addAndMakeVisible (resetBtn);
 
+    for (int v = 0; v < ParamEq::kVoices; ++v) voiceBox.addItem (juce::translate (ParamEq::voice (v).name), v + 1);
+    voiceBox.setTextWhenNothingSelected (TRANS ("Preset voce"));
+    voiceBox.setTooltip (TRANS ("Imposta le quattro bande secondo la voce. Compressore e livello restano come sono"));
+    voiceBox.onChange = [this]
+    {
+        const int id = voiceBox.getSelectedId();
+        if (loading || id == 0) return;
+        live->eq.setVoice (id - 1);
+        refresh();
+        changed();
+        voiceBox.setSelectedId (id, juce::dontSendNotification);
+    };
+    addAndMakeVisible (voiceBox);
+
     typeLbl.setText (TRANS ("TIPO DI TRACCIA"), juce::dontSendNotification);
     typeLbl.setFont (font (10.0f, true));
     typeLbl.setColour (juce::Label::textColourId, dim);
@@ -36,6 +50,7 @@ EqEditor::EqEditor (Project& p, std::shared_ptr<TrackLive> l, std::function<doub
     {
         if (loading) return;
         applyTrackPreset (*live, typeBox.getSelectedId() - 1);
+        voiceBox.setSelectedId (0, juce::dontSendNotification);
         project.liveChanged();
         refresh();
     };
@@ -155,6 +170,7 @@ void EqEditor::changed()
         const int t = live->eq.band[i].type.load();
         ui[i].gain.setEnabled (t != ParamEq::HighPass && t != ParamEq::LowPass);
     }
+    voiceBox.setSelectedId (0, juce::dontSendNotification);   // ritoccata a mano: non e' piu' il preset
     project.liveChanged();
     repaint();
 }
@@ -186,9 +202,11 @@ void EqEditor::resized()
     resetBtn.setBounds (top.removeFromRight (90));
     top.removeFromRight (8);
     enableBtn.setBounds (top.removeFromRight (120));
-    top.removeFromLeft (250);
-    typeLbl.setBounds (top.removeFromLeft (110).withTrimmedTop (4));
-    typeBox.setBounds (top.removeFromLeft (170));
+    top.removeFromLeft (160);
+    typeLbl.setBounds (top.removeFromLeft (100).withTrimmedTop (4));
+    typeBox.setBounds (top.removeFromLeft (150));
+    top.removeFromLeft (8);
+    voiceBox.setBounds (top.removeFromLeft (160));
     typeInfo.setBounds (16, 46, getWidth() - 32, 38);
 
     const int y0 = (int) plot().getBottom() + 28;
@@ -277,7 +295,7 @@ void EqEditor::paint (juce::Graphics& g)
     g.fillAll (panel);
     g.setColour (text);
     g.setFont (font (13.0f, true));
-    g.drawText (TRANS ("EQ E COMPRESSORE"), 16, 0, 230, 46, juce::Justification::centredLeft);
+    g.drawText (TRANS ("EQ E COMPRESSORE"), 16, 0, 160, 46, juce::Justification::centredLeft);
 
     const auto p = plot();
     g.setColour (well);

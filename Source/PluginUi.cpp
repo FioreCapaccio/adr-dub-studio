@@ -91,7 +91,7 @@ BuiltinEditor::BuiltinEditor (BuiltinFx& f, std::atomic<bool>& byp, std::functio
 
     // tasti delle impostazioni pronte, in una o due righe
     const auto presets = BuiltinFx::presets (fx.getKind());
-    const int perRow = presets.size() <= 4 ? juce::jmax (1, (int) presets.size()) : presets.size() == 6 ? 3 : 5;
+    const int perRow = presets.size() <= 4 ? juce::jmax (1, (int) presets.size()) : presets.size() == 6 ? 3 : presets.size() == 12 ? 6 : 5;
     constexpr int presetH = 28, presetGap = 6;
     const int presetW = (inner - presetGap * (perRow - 1)) / perRow;
     for (int i = 0; i < (int) presets.size(); ++i)

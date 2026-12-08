@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "Lang.h"
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -53,6 +54,31 @@ public:
             band[i].type = o.band[i].type.load(); band[i].freq = o.band[i].freq.load(); band[i].gainDb = o.band[i].gainDb.load();
             band[i].q = o.band[i].q.load(); band[i].on = o.band[i].on.load();
         }
+    }
+
+    /** Punti di partenza per il doppiaggio secondo la voce: li usano l'EQ di traccia e l'EQ a curva libera. */
+    struct VoiceBand { int type; float freq, gainDb, q; };
+    struct Voice { const char* name; VoiceBand band[kBands]; };
+    static constexpr int kVoices = 7;
+    static const Voice& voice (int v)
+    {
+        static const Voice table[kVoices] = {
+            { TRX ("Narratore"),          { { HighPass,  70, 0, 0.707f }, { Bell, 130,  2.5f, 0.9f }, { Bell, 4000,  2.0f, 0.9f }, { HighShelf, 10000,  2.0f, 0.7f } } },
+            { TRX ("Uomo"),               { { HighPass,  80, 0, 0.707f }, { Bell, 220, -2.5f, 1.2f }, { Bell, 3000,  2.5f, 1.0f }, { HighShelf, 10000,  1.5f, 0.7f } } },
+            { TRX ("Uomo (voce grave)"),  { { HighPass,  60, 0, 0.707f }, { Bell, 160, -3.0f, 1.1f }, { Bell, 2500,  3.5f, 0.9f }, { HighShelf,  8000,  2.0f, 0.7f } } },
+            { TRX ("Donna"),              { { HighPass, 120, 0, 0.707f }, { Bell, 320, -2.0f, 1.1f }, { Bell, 4200,  2.0f, 1.0f }, { HighShelf, 11000,  1.5f, 0.7f } } },
+            { TRX ("Donna (voce acuta)"), { { HighPass, 150, 0, 0.707f }, { Bell, 400,  1.5f, 0.9f }, { Bell, 3000, -3.0f, 1.4f }, { HighShelf, 10000, -1.0f, 0.7f } } },
+            { TRX ("Bambino"),            { { HighPass, 170, 0, 0.707f }, { Bell, 500,  1.0f, 0.9f }, { Bell, 3500, -2.5f, 1.2f }, { HighShelf,  9000, -1.5f, 0.7f } } },
+            { TRX ("Anziano"),            { { HighPass,  90, 0, 0.707f }, { Bell, 220,  2.0f, 0.9f }, { Bell, 2800,  2.0f, 1.0f }, { HighShelf,  7000,  2.0f, 0.7f } } },
+        };
+        return table[juce::jlimit (0, kVoices - 1, v)];
+    }
+
+    void setVoice (int v)
+    {
+        const auto& p = voice (v);
+        for (int i = 0; i < kBands; ++i) setBand (i, p.band[i].type, p.band[i].freq, p.band[i].gainDb, p.band[i].q);
+        enabled = true;
     }
 
     /** Vero se il filtro non cambia il segnale (spento, o tutte le bande a guadagno zero e senza passa-alto/basso). */

@@ -5522,6 +5522,48 @@ private:
             expect (bad.isEmpty(), "preset di voci ambientate e compressore: valori validi e livelli plausibili (" + bad.joinIntoString (", ") + ")");
         }
 
+        // preset di tutti gli effetti: ognuno ne ha, con valori nei limiti e un'uscita finita
+        {
+            juce::StringArray bad;
+            juce::AudioBuffer<float> o;
+            for (int k = 0; k < FX::numKinds; ++k)
+            {
+                const auto list = FX::presets ((FX::Kind) k);
+                if (list.empty()) bad.add (FX::kindName ((FX::Kind) k) + " senza preset");
+                for (auto& pr : list)
+                {
+                    auto fx = make ((FX::Kind) k, {});
+                    for (auto& v : pr.values)
+                    {
+                        auto* p = fx->param (v.first);
+                        if (p == nullptr || v.second < p->getNormalisableRange().start || v.second > p->getNormalisableRange().end) { bad.add (pr.name + " " + v.first); continue; }
+                        p->setValueNotifyingHost (p->convertTo0to1 (v.second));
+                    }
+                    run (*fx, sine (1000.0, 0.3f, 24000), o);
+                    const float top = o.getMagnitude (0, 24000);
+                    if (! std::isfinite (top) || top > 1.5f) bad.add (pr.name + " picco " + juce::String (top, 2));
+                }
+            }
+            expect (bad.isEmpty(), "preset di tutti gli effetti: presenti e validi (" + bad.joinIntoString (", ") + ")");
+
+            std::vector<float> burst (48000, 0.0f);
+            const auto tone = sine (1000.0, 0.3f, 12000);
+            std::copy (tone.begin(), tone.end(), burst.begin());
+            std::vector<float> level, room;
+            const auto scenes = FX::presets (FX::Scene);
+            for (int i = 1; i <= 5; ++i)   // da "Presente" a "Molto lontana"
+            {
+                auto fx = make (FX::Scene, {});
+                for (auto& v : scenes[(size_t) i].values) { auto* p = fx->param (v.first); p->setValueNotifyingHost (p->convertTo0to1 (v.second)); }
+                run (*fx, burst, o);
+                level.push_back (o.getRMSLevel (0, 6000, 6000));
+                room.push_back (o.getRMSLevel (0, 13000, 6000) / level.back());
+            }
+            bool order = true;
+            for (size_t i = 1; i < level.size(); ++i) order = order && level[i] < level[i - 1] && room[i] >= room[i - 1];
+            expect (order, "voci ambientate: allontanandosi la voce cala e la stanza cresce");
+        }
+
         // EQ a curva libera: piatto non cambia nulla; un punto alzato amplifica la sua frequenza e non le lontane
         {
             juce::AudioBuffer<float> o;
@@ -6419,7 +6461,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.73.0"; }
+    const juce::String getApplicationVersion() override { return "2.74.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

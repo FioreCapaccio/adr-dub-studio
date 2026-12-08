@@ -1,0 +1,38 @@
+{
+ "it": [
+  [
+   "<li><b>Voci ambientate</b>: telefono, radio, megafono, interfono, TV in un'altra stanza, dietro una porta.</li>",
+   "<li><b>Voci ambientate</b>: le distanze (all'orecchio, presente, vicina, media distanza, lontana, molto lontana: allontanandosi la voce perde livello, bassi e alti e prende più stanza) e le situazioni (telefono, radio, megafono, interfono, TV in un'altra stanza, dietro una porta).</li>"
+  ],
+  [
+   "il doppio clic azzera un punto.</li>",
+   "il doppio clic azzera un punto. Impostazioni pronte, anche secondo la voce: narratore, uomo, uomo (voce grave), donna, donna (voce acuta), bambino, anziano.</li>"
+  ],
+  [
+   "Il tipo di traccia (Dialoghi, M&amp;E, Effetti, Guida) si può scegliere anche qui.</p>",
+   "Il tipo di traccia (Dialoghi, M&amp;E, Effetti, Guida) si può scegliere anche qui. Il menu <b>Preset voce</b> imposta le quattro bande secondo la voce (narratore, uomo, donna, bambino, anziano e altre), senza toccare compressore e livello.</p>"
+  ],
+  [
+   "<li>Con riverbero, clona riverbero, delay e voci ambientate la coda",
+   "<li><b>Impostazioni pronte per doppiaggio e post-produzione</b> in tutti gli effetti integrati, come punto di partenza da ritoccare a orecchio. Per esempio: filtro (dialogo pulito, presa diretta), de-esser (uomo, donna, bambino), gate (fondo di sala, rientro cuffie), multibanda (dialogo uniforme, mix finale TV), delay (voce interiore, sogno / flashback), saturazione (nastro d'epoca, altoparlante rotto), chorus (più voci, voce aliena), clona riverbero (come l'originale, un po' meno).</li><li>Con riverbero, clona riverbero, delay e voci ambientate la coda"
+  ]
+ ],
+ "en": [
+  [
+   "<li><b>Voice scenes</b>: phone, radio, megaphone, intercom, TV in the next room, behind a door.</li>",
+   "<li><b>Voice scenes</b>: distances (at the ear, present, near, mid distance, far, very far: the farther, the less level, lows and highs and the more room) and situations (phone, radio, megaphone, intercom, TV in the next room, behind a door).</li>"
+  ],
+  [
+   "double-click resets a point.</li>",
+   "double-click resets a point. Presets, also by voice: narrator, man, man (deep voice), woman, woman (high voice), child, elderly.</li>"
+  ],
+  [
+   "The track type (Dialogue, M&amp;E, Effects, Guide) can also be chosen here.</p>",
+   "The track type (Dialogue, M&amp;E, Effects, Guide) can also be chosen here. The <b>Voice preset</b> menu sets the four bands for the voice (narrator, man, woman, child, elderly and others), without touching compressor and level.</p>"
+  ],
+  [
+   "<li>With reverb, clone reverb, delay and voice scenes the tail is heard past the end of the clip, as far as the track has free space.",
+   "<li><b>Presets for dubbing and post-production</b> in every built-in effect, as a starting point to adjust by ear. For example: filter (clean dialogue, location sound), de-esser (man, woman, child), gate (room tone, headphone bleed), multiband (even dialogue, TV final mix), delay (inner voice, dream / flashback), saturation (vintage tape, broken speaker), chorus (more voices, alien voice), clone reverb (like the original, a little less).</li><li>With reverb, clone reverb, delay and voice scenes the tail is heard past the end of the clip, as far as the track has free space."
+  ]
+ ]
+}

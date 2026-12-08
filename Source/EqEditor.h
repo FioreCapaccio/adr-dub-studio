@@ -49,6 +49,7 @@ private:
     juce::ToggleButton enableBtn { TRANS ("EQ ATTIVO") };
     juce::Label typeLbl, typeInfo;
     juce::ComboBox typeBox;   // tipo di traccia: applica una catena consigliata
+    juce::ComboBox voiceBox;  // preset delle quattro bande secondo la voce
     juce::ToggleButton compOn { TRANS ("COMPRESSORE") };
     juce::Slider compThr { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight }, compRatio { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight },
                  compAtk { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight }, compRel { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight },

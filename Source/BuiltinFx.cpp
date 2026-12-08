@@ -1,4 +1,5 @@
 #include "BuiltinFx.h"
+#include "ParamEq.h"
 #include <complex>
 
 namespace fc
@@ -209,7 +210,7 @@ juce::String BuiltinFx::kindHelp (Kind k)
         case Saturator: return TRANS ("Saturazione morbida (tanh): scalda e fa emergere la voce o gli effetti.");
         case Chorus:    return TRANS ("Raddoppio modulato: allarga e ispessisce il suono.");
         case Pitch:     return TRANS ("Rende la voce piu' grave o piu' acuta, timbro a parte. Una voce per volta.");
-        case Scene:     return TRANS ("Fa sentire la voce al telefono, alla radio, al megafono, dietro una porta.");
+        case Scene:     return TRANS ("Voce vicina o lontana, al telefono, alla radio, al megafono, dietro una porta.");
         case Compressor: return TRANS ("Riduce i picchi sopra la soglia: voce piu' uniforme e presente.");
         case Denoise:   return TRANS ("Impara il rumore di fondo da un tratto senza voce, poi lo toglie.");
         case CurveEq:   return TRANS ("Disegna col mouse l'equalizzazione sopra lo spettro della voce.");
@@ -336,7 +337,14 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
             return Preset { std::move (name), { { "hp", hp }, { "lp", lp }, { "res", res }, { "resGain", resGain }, { "drive", drive },
                                                 { "noise", noise }, { "room", room }, { "mix", 100.0f }, { "out", out } } };
         };
-        return { scene (TRANS ("Telefono"),         350.0f, 3400.0f, 1800.0f,  6.0f,  8.0f,  8.0f,  0.0f,  0.0f),
+        // le distanze: piu' la voce e' lontana, meno bassi, alti e livello, e piu' stanza
+        return { scene (TRANS ("All'orecchio"),      60.0f, 20000.0f,  200.0f,  4.0f,  0.0f,  0.0f,  0.0f,   0.0f),
+                 scene (TRANS ("Presente"),          80.0f, 20000.0f, 3500.0f,  4.0f,  0.0f,  0.0f,  0.0f,   0.0f),
+                 scene (TRANS ("Vicina"),            90.0f, 16000.0f, 2500.0f,  1.5f,  0.0f,  0.0f,  8.0f,  -1.0f),
+                 scene (TRANS ("Media distanza"),   150.0f, 11000.0f, 1200.0f,  0.0f,  0.0f,  0.0f, 25.0f,  -4.0f),
+                 scene (TRANS ("Lontana"),          220.0f,  6500.0f, 1500.0f,  0.0f,  0.0f,  0.0f, 55.0f,  -8.0f),
+                 scene (TRANS ("Molto lontana"),    300.0f,  3800.0f, 1800.0f,  0.0f,  0.0f,  0.0f, 85.0f, -12.0f),
+                 scene (TRANS ("Telefono"),         350.0f, 3400.0f, 1800.0f,  6.0f,  8.0f,  8.0f,  0.0f,  0.0f),
                  scene (TRANS ("Radio"),            250.0f, 5000.0f, 2500.0f,  4.0f, 10.0f, 20.0f,  0.0f,  0.0f),
                  scene (TRANS ("Megafono"),         600.0f, 4000.0f, 1600.0f, 12.0f, 22.0f,  0.0f, 12.0f,  0.0f),
                  scene (TRANS ("Interfono"),        400.0f, 3000.0f, 1000.0f,  9.0f, 12.0f, 10.0f, 10.0f,  0.0f),
@@ -380,11 +388,87 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
             }
             return p;
         };
-        return { eq (TRANS ("Piatta"),         { { 20.0f, 0.0f }, { 20000.0f, 0.0f } }),
+        std::vector<Preset> list { eq (TRANS ("Piatta"),         { { 20.0f, 0.0f }, { 20000.0f, 0.0f } }),
                  eq (TRANS ("Voce chiara"),    { { 20.0f, -14.0f }, { 80.0f, -8.0f }, { 160.0f, 0.0f }, { 350.0f, -2.0f }, { 1000.0f, 0.0f }, { 3200.0f, 4.0f }, { 7000.0f, 3.0f }, { 20000.0f, 1.0f } }),
                  eq (TRANS ("Voce calda"),     { { 20.0f, -6.0f }, { 70.0f, -2.0f }, { 160.0f, 3.5f }, { 350.0f, 1.5f }, { 1000.0f, 0.0f }, { 3500.0f, -1.5f }, { 9000.0f, -2.5f }, { 20000.0f, -3.0f } }),
                  eq (TRANS ("Meno rimbombo"),  { { 20.0f, -15.0f }, { 60.0f, -10.0f }, { 120.0f, -5.0f }, { 260.0f, -5.0f }, { 600.0f, 0.0f }, { 20000.0f, 0.0f } }),
                  eq (TRANS ("Meno nasale"),    { { 20.0f, 0.0f }, { 450.0f, 0.0f }, { 850.0f, -5.0f }, { 1300.0f, -5.0f }, { 2600.0f, 0.0f }, { 5000.0f, 1.5f }, { 20000.0f, 0.0f } }) };
+        for (int v = 0; v < ParamEq::kVoices; ++v)
+        {
+            ParamEq voiceEq;
+            voiceEq.setVoice (v);
+            Preset p { juce::translate (ParamEq::voice (v).name), {} };
+            for (int i = 0; i < numBands; ++i)
+                p.values.push_back ({ bandId (i), juce::jlimit (-18.0f, 18.0f, (float) voiceEq.responseDb (bandHz (i), 48000.0)) });
+            list.push_back (std::move (p));
+        }
+        return list;
+    }
+    if (k == Filter)
+    {
+        auto f = [] (juce::String name, float low, float high) { return Preset { std::move (name), { { "hp", low }, { "lp", high } } }; };
+        return { f (TRANS ("Dialogo pulito"), 80.0f, 20000.0f), f (TRANS ("Presa diretta"), 120.0f, 14000.0f), f (TRANS ("Meno fruscio"), 80.0f, 9000.0f),
+                 f (TRANS ("Voce ovattata"), 20.0f, 2500.0f), f (TRANS ("Vecchia registrazione"), 150.0f, 6000.0f) };
+    }
+    if (k == DeEsser)
+    {
+        auto d = [] (juce::String name, float freq, float thr, float max) { return Preset { std::move (name), { { "freq", freq }, { "thr", thr }, { "max", max } } }; };
+        return { d (TRANS ("Leggero"), 6500.0f, -28.0f, 4.0f), d (TRANS ("Uomo"), 5500.0f, -32.0f, 8.0f), d (TRANS ("Donna"), 7500.0f, -32.0f, 8.0f),
+                 d (TRANS ("Bambino"), 8500.0f, -32.0f, 7.0f), d (TRANS ("Forte"), 6500.0f, -38.0f, 14.0f) };
+    }
+    if (k == Gate)
+    {
+        auto g = [] (juce::String name, float thr, float range, float att, float rel)
+        {
+            return Preset { std::move (name), { { "thr", thr }, { "range", range }, { "att", att }, { "rel", rel } } };
+        };
+        return { g (TRANS ("Fondo di sala"), -55.0f, 12.0f, 2.0f, 200.0f), g (TRANS ("Dialogo"), -48.0f, 24.0f, 1.0f, 150.0f),
+                 g (TRANS ("Presa diretta"), -40.0f, 14.0f, 3.0f, 250.0f), g (TRANS ("Rientro cuffie"), -45.0f, 40.0f, 1.0f, 120.0f),
+                 g (TRANS ("Muto tra le battute"), -42.0f, 60.0f, 1.0f, 200.0f) };
+    }
+    if (k == Multiband)
+    {
+        struct Band { float thr, ratio, gain; };
+        auto m = [] (juce::String name, float xo1, float xo2, float att, float rel, Band low, Band mid, Band high)
+        {
+            return Preset { std::move (name), { { "xo1", xo1 }, { "xo2", xo2 }, { "att", att }, { "rel", rel }, { "out", 0.0f },
+                                                { "lowThr", low.thr }, { "lowRatio", low.ratio }, { "lowGain", low.gain },
+                                                { "midThr", mid.thr }, { "midRatio", mid.ratio }, { "midGain", mid.gain },
+                                                { "highThr", high.thr }, { "highRatio", high.ratio }, { "highGain", high.gain } } };
+        };
+        return { m (TRANS ("Dialogo uniforme"), 200.0f, 3000.0f, 10.0f, 150.0f, { -24.0f, 3.0f,  0.0f }, { -24.0f, 2.5f, 0.0f }, { -28.0f, 2.5f, 0.0f }),
+                 m (TRANS ("Voce avanti"),      200.0f, 3500.0f,  8.0f, 120.0f, { -28.0f, 3.0f, -1.0f }, { -28.0f, 3.0f, 2.0f }, { -30.0f, 2.5f, 1.5f }),
+                 m (TRANS ("Meno rimbombo"),    250.0f, 3000.0f, 15.0f, 200.0f, { -34.0f, 5.0f, -1.0f }, { -24.0f, 1.0f, 0.0f }, { -24.0f, 1.0f, 0.0f }),
+                 m (TRANS ("Meno asprezza"),    200.0f, 4000.0f,  2.0f,  80.0f, { -24.0f, 1.0f,  0.0f }, { -24.0f, 1.0f, 0.0f }, { -32.0f, 5.0f, 0.0f }),
+                 m (TRANS ("Mix finale TV"),    150.0f, 4000.0f, 20.0f, 250.0f, { -20.0f, 2.0f,  0.0f }, { -20.0f, 2.0f, 0.0f }, { -22.0f, 2.0f, 0.0f }) };
+    }
+    if (k == Delay)
+    {
+        auto d = [] (juce::String name, float time, float fb, float mix, bool ping)
+        {
+            return Preset { std::move (name), { { "time", time }, { "fb", fb }, { "mix", mix }, { "pingpong", ping ? 1.0f : 0.0f } } };
+        };
+        return { d (TRANS ("Raddoppio voce"), 25.0f, 0.0f, 40.0f, false), d (TRANS ("Slapback"), 110.0f, 10.0f, 20.0f, false),
+                 d (TRANS ("Voce interiore"), 70.0f, 35.0f, 25.0f, false), d (TRANS ("Sogno / flashback"), 380.0f, 45.0f, 30.0f, true),
+                 d (TRANS ("Altoparlanti in piazza"), 220.0f, 35.0f, 30.0f, false), d (TRANS ("Eco in montagna"), 650.0f, 45.0f, 25.0f, false) };
+    }
+    if (k == Saturator)
+    {
+        auto s = [] (juce::String name, float drive, float tone, float mix, float out) { return Preset { std::move (name), { { "drive", drive }, { "tone", tone }, { "mix", mix }, { "out", out } } }; };
+        return { s (TRANS ("Calore leggero"), 4.0f, 16000.0f, 50.0f, -1.0f), s (TRANS ("Voce avanti"), 8.0f, 20000.0f, 40.0f, -2.0f),
+                 s (TRANS ("Nastro d'epoca"), 12.0f, 7000.0f, 100.0f, -6.0f), s (TRANS ("Altoparlante rotto"), 24.0f, 5000.0f, 100.0f, -10.0f) };
+    }
+    if (k == Chorus)
+    {
+        auto c = [] (juce::String name, float hz, float depth, float mix) { return Preset { std::move (name), { { "rate", hz }, { "depth", depth }, { "mix", mix } } }; };
+        return { c (TRANS ("Raddoppio voce"), 0.5f, 2.0f, 35.0f), c (TRANS ("Piu' voci"), 1.2f, 6.0f, 60.0f),
+                 c (TRANS ("Sogno"), 0.2f, 8.0f, 50.0f), c (TRANS ("Voce aliena"), 5.0f, 3.0f, 70.0f) };
+    }
+    if (k == CloneReverb)
+    {
+        auto r = [] (juce::String name, float amount, float length, float pre) { return Preset { std::move (name), { { "amount", amount }, { "length", length }, { "pre", pre } } }; };
+        return { r (TRANS ("Come l'originale"), 0.0f, 100.0f, 10.0f), r (TRANS ("Un po' meno"), -4.0f, 100.0f, 10.0f),
+                 r (TRANS ("Appena accennato"), -9.0f, 80.0f, 10.0f), r (TRANS ("Piu' lontana"), 4.0f, 110.0f, 0.0f) };
     }
     if (k != Pitch) return {};
     auto voice = [] (juce::String name, float semi, float formant) { return Preset { std::move (name), { { "semi", semi }, { "formant", formant }, { "mix", 100.0f } } }; };
