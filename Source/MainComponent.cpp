@@ -27,6 +27,7 @@
 #include "Settings.h"
 #include "SessionSettings.h"
 #include "AdrImport.h"
+#include "ProjectImport.h"
 #include "TakeImport.h"
 #include "AudioTools.h"
 
@@ -1920,6 +1921,45 @@ void MainComponent::openDialog()
     });
 }
 
+void MainComponent::importProjectDialog()
+{
+    juce::Component::SafePointer<MainComponent> safe (this);
+    confirmDiscard ([safe]
+    {
+        if (safe == nullptr) return;
+        safe->chooser = std::make_unique<juce::FileChooser> (TRANS ("Importa un progetto di Reaper (.rpp), Audition (.sesx) o AAF (Logic)"), juce::File(), "*.rpp;*.sesx;*.aaf");
+        safe->chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                    [safe] (const juce::FileChooser& fc)
+        {
+            const auto f = fc.getResult();
+            if (safe == nullptr || ! f.existsAsFile()) return;
+            const auto dir = f.getParentDirectory();
+            const auto name = f.getFileNameWithoutExtension();
+            const auto r = foreign::read (f, dir.getChildFile (name + " - audio"));
+            if (r.error.isNotEmpty()) { safe->showError (r.error); return; }
+            const auto out = dir.getNonexistentChildFile (name, ".adb");
+            if (! out.replaceWithText (juce::JSON::toString (r.session))) { safe->showError (TRANS ("Non riesco a scrivere in ") + dir.getFullPathName()); return; }
+
+            juce::String summary = TRANS ("Tracce") + ": " + juce::String (r.tracks) + "\n" + TRANS ("Spezzoni") + ": " + juce::String (r.clips)
+                                 + "\n" + TRANS ("Cue ADR") + ": " + juce::String (r.cues) + "\n" + TRANS ("Marker") + ": " + juce::String (r.markers)
+                                 + "\n\n" + TRANS ("Sessione creata: ") + out.getFileName();
+            if (! r.skipped.isEmpty()) summary << "\n\n" << TRANS ("Non importati: ") << r.skipped.joinIntoString (", ");
+
+            safe->engine.stop();
+            safe->engine.setPosition (0);
+            safe->project->loadSession (out, [safe, out, summary] (juce::String errs)
+            {
+                if (safe == nullptr) return;
+                safe->addRecent (out);
+                safe->timeline->zoomToFit();
+                safe->mixerUserSized = false; safe->layoutAll();
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, TRANS ("Progetto importato"),
+                                                        errs.isEmpty() ? summary : summary + "\n\n" + errs.substring (0, 1200));
+            });
+        });
+    });
+}
+
 void MainComponent::audioSettings()
 {
     auto* sel = new juce::AudioDeviceSelectorComponent (engine.deviceManager, 0, 8, 0, 2, false, false, true, false);
@@ -1954,7 +1994,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   cmdToolRange, cmdToolMute, cmdToolErase, cmdToolComp, cmdRangeSplit, cmdRangeDelete, cmdRangeRemove, cmdRangeTrim, cmdRangeLoop, cmdEditMode,
                   cmdStripSilence, cmdProcInvert, cmdProcReverse, cmdProcDc, cmdProcLufs, cmdInfoLine, cmdSnapZero, cmdAutoFade, cmdCrossfade, cmdBatchExport, cmdExportPackage, cmdExportTrackArchive, cmdImportTrackArchive, cmdNotes, cmdCycleMarker,
                   cmdToolWarp, cmdToolScrub, cmdWarpApply, cmdWarpCancel, cmdSyncSet, cmdSyncClear, cmdSyncToCue, cmdAlignPhrases, cmdToolEnvelope, cmdClearEnvelope, cmdSampleEditor, cmdSliceHits, cmdInsertTime, cmdRemoveTime, cmdPool, cmdLogicalEditor, cmdBatchRename, cmdRefAB, cmdRefTrack, cmdDirectorMix, cmdManual, cmdManualOther, cmdLicense, cmdEula, cmdThirdParty, cmdSeparateStems, cmdLevelTrack, cmdSplitVoices, cmdAraEdit,
-                  cmdClipNudgeL, cmdClipNudgeR, cmdClipNudgeLBig, cmdClipNudgeRBig, cmdMirrorVideo });
+                  cmdClipNudgeL, cmdClipNudgeR, cmdClipNudgeLBig, cmdClipNudgeRBig, cmdMirrorVideo, cmdImportProject });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& i)
@@ -2010,6 +2050,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case cmdArm:           i.setInfo (TRANS ("Arma/disarma traccia selezionata"), "", TRANS ("Traccia"), 0); i.addDefaultKeypress ('a', 0); break;
         case cmdMonitor:       i.setInfo (TRANS ("Ascolta in cuffia l'ingresso delle tracce armate"), "", TRANS ("Trasporto"), 0); i.addDefaultKeypress ('i', 0); i.setTicked (monBtn.getToggleState()); break;
         case cmdImportVideo:   i.setInfo (TRANS ("Importa video..."), "", TRANS ("File"), 0); i.addDefaultKeypress ('i', cmd | shift); break;
+        case cmdImportProject: i.setInfo (TRANS ("Importa progetto (Reaper, Audition, Logic)..."), "", TRANS ("File"), 0); break;
         case cmdRemoveVideo:   i.setInfo (TRANS ("Rimuovi video"), "", TRANS ("File"), 0); i.setActive (project->getSession().video != nullptr); break;
         case cmdExportVideo:   i.setInfo (TRANS ("Esporta video con mix..."), "", TRANS ("File"), 0); i.addDefaultKeypress ('e', cmd | shift); i.setActive (project->getSession().video != nullptr); break;
         case cmdShowVideo:     i.setInfo (TRANS ("Mostra video"), "", TRANS ("Vista"), 0); i.addDefaultKeypress ('v', shift); i.setTicked (viewerVisible); i.setActive (project->getSession().video != nullptr); break;
@@ -2195,6 +2236,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case cmdArm:           armSelectedTrack(); break;
         case cmdMonitor:       monBtn.setToggleState (! monBtn.getToggleState(), juce::dontSendNotification); applyMonitorArmed (monBtn.getToggleState()); break;
         case cmdImportVideo:   importVideoDialog(); break;
+        case cmdImportProject: importProjectDialog(); break;
         case cmdRemoveVideo:   project->clearVideo(); break;
         case cmdExportVideo:   exportVideoDialog(); break;
         case cmdToolSelect:    timeline->setTool (Tool::Select); break;
@@ -2696,14 +2738,14 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             if (recent.getNumItems() > 0) { recent.addSeparator(); recent.addCommandItem (&commandManager, cmdClearRecent); }
             m.addSubMenu (TRANS ("Apri recente"), recent, recent.getNumItems() > 0);
             m.addSeparator();
-            add ({ cmdSave, cmdSaveAs, cmdSaveVersion, cmdVersions, 0, cmdCollectMedia, cmdRelink, cmdPool, cmdCheckSession, 0, cmdSessionSettings, 0, cmdImport, cmdImportVideo, cmdRemoveVideo, 0, cmdExport, cmdBatchExport, cmdExportPackage, cmdExportVideo, 0, cmdSettings, cmdAudioSettings,
+            add ({ cmdSave, cmdSaveAs, cmdSaveVersion, cmdVersions, 0, cmdCollectMedia, cmdRelink, cmdPool, cmdCheckSession, 0, cmdSessionSettings, 0, cmdImport, cmdImportVideo, cmdImportProject, cmdRemoveVideo, 0, cmdExport, cmdBatchExport, cmdExportPackage, cmdExportVideo, 0, cmdSettings, cmdAudioSettings,
 #if ! JUCE_MAC
                   0, cmdQuit
 #endif
             });
             break;
         }
-        case 99: add ({ cmdNew, cmdOpen, 0, cmdSave, cmdSaveAs, 0, cmdImport, cmdImportVideo, cmdRemoveVideo, 0, cmdExport, cmdExportVideo, 0, cmdAudioSettings }); break;
+        case 99: add ({ cmdNew, cmdOpen, cmdImportProject, 0, cmdSave, cmdSaveAs, 0, cmdImport, cmdImportVideo, cmdRemoveVideo, 0, cmdExport, cmdExportVideo, 0, cmdAudioSettings }); break;
         case 1: add ({ cmdUndo, cmdRedo, 0, cmdSelectAll, cmdSplit, cmdJoin, cmdCrossfade, cmdSnapZero, cmdAutoFade, cmdStripSilence, cmdProcInvert, cmdProcReverse, cmdProcDc, cmdProcLufs, 0, cmdRangeSplit, cmdRangeDelete, cmdRangeRemove, cmdRangeTrim, cmdRangeLoop, cmdEditMode, 0, cmdTrimStart, cmdTrimEnd, cmdTimeStretch, cmdAlignToGuide, cmdAlignPhrases, cmdSeparateStems, cmdSplitVoices, cmdAraEdit, 0, cmdWarpApply, cmdWarpCancel, 0, cmdSyncSet, cmdSyncToCue, cmdSyncClear, 0, cmdClipNudgeL, cmdClipNudgeR, cmdClipNudgeLBig, cmdClipNudgeRBig, 0, cmdClearEnvelope, 0, cmdSampleEditor, cmdSliceHits, cmdLogicalEditor, cmdBatchRename, 0, cmdInsertTime, cmdRemoveTime, 0, cmdReConform, 0, cmdDuplicate, cmdDelete, cmdRippleDelete }); break;
         case 2:
             add ({ cmdAddTrack, cmdDuplicateTrack, cmdRenameTrack, cmdRemoveTrack, 0, cmdExportTrackArchive, cmdImportTrackArchive, 0, cmdTrackUp, cmdTrackDown, 0, cmdArm, cmdClearAutomation, 0, cmdRefTrack, cmdRefAB, 0, cmdAddPlugin, cmdAddMasterPlugin, 0, cmdAutoDuck, cmdLevelTrack });

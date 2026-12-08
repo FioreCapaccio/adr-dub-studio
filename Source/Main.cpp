@@ -4,6 +4,7 @@
 #include "VideoSupport.h"
 #include "AdrImport.h"
 #include "TakeImport.h"
+#include "ProjectImport.h"
 #include "ExportDialog.h"
 #include "AudioTools.h"
 #include "VideoViewer.h"
@@ -3638,8 +3639,141 @@ private:
                     expect (std::abs (gain (1) + 6.02f) < 0.1f, "= ORIG: anche il ripristino si annulla");
                     joinProject->edit().tracks[1].locked = true;
                     expect (! joinProject->resetClipGains (id) && gain (1) != 0.0f, "= ORIG: la traccia bloccata non si tocca");
-                    next();
+                    stepProjectImport (next);
                 });
+            });
+        });
+    }
+
+    // progetti di Reaper, Audition e AAF (Logic) convertiti in sessioni
+    void stepProjectImport (std::function<void()> next)
+    {
+        const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("selftest_import");
+        dir.deleteRecursively();
+        dir.getChildFile ("media").createDirectory();
+        {
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::FileOutputStream> os (dir.getChildFile ("media/tono.wav").createOutputStream());
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), 48000.0, 1, 16, {}, 0));
+            if (w != nullptr)
+            {
+                os.release();
+                juce::AudioBuffer<float> b (1, 4 * 48000);
+                for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.3f * std::sin (0.05f * (float) i));
+                w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+        }
+        dir.getChildFile ("a.rpp").replaceWithText (R"(<REAPER_PROJECT 0.1 "7.79" 0
+  PROJOFFS 3600 0 0
+  TIMEMODE 1 5 -1 25 0 0 -1 0
+  MARKER 1 2 "Cue 1 - N/A" 0 0
+  MARKER 2 5 Scena 1 0
+  MARKER 2 9 "" 1 0
+  <TRACK
+    NAME Marco
+    VOLPAN 0.5 -0.25 -1
+    MUTESOLO 1 0 0
+    <ITEM
+      POSITION 2
+      LENGTH 1.5
+      <NOTES
+        |Cue 1 - N/A
+        |Grazie
+        |davvero.
+      >
+    >
+    <ITEM
+      POSITION 4
+      LENGTH 2
+      FADEIN 1 0.5 0
+      FADEOUT 1 0.25 0
+      MUTE 1 0
+      NAME "primo take"
+      VOLPAN 0.5 0 1 -1
+      SOFFS 1
+      PLAYRATE 1 1 0 -1 0 0.0025
+      <SOURCE WAVE
+        FILE "C:\vecchio\tono.wav"
+      >
+    >
+  >
+  <TRACK
+    NAME ORIGINALE
+    <ITEM
+      POSITION 0
+      LENGTH 3
+      <SOURCE WAVE
+        FILE "sparito.wav"
+      >
+    >
+  >
+>
+)");
+        dir.getChildFile ("b.sesx").replaceWithText (R"(<?xml version="1.0" encoding="UTF-8"?>
+<sesx version="1.9"><session sampleRate="44100"><tracks>
+<audioTrack><trackParameters><name>Dialog 1</name></trackParameters>
+<trackAudioParameters solo="true"><component componentID="Audition.Fader"><parameter name="volume" parameterValue="0.5"/></component></trackAudioParameters>
+<audioClip fileID="0" name="battuta" startPoint="88200" endPoint="132300" sourceInPoint="44100" sourceOutPoint="88200">
+<component componentID="Audition.Fader" id="clipGain"><parameter name="volume" parameterValue="1"/><parameter name="static gain" parameterValue="0.5"/></component>
+<component componentID="Audition.Mute" id="clipMute"><parameter name="mute" parameterValue="1"/></component>
+<fadeIn startPoint="0" endPoint="22050"/></audioClip>
+</audioTrack></tracks></session>
+<files><file id="0" relativePath="media/tono.wav"/></files></sesx>
+)");
+
+        // AAF esportato da Logic (non sta nel repository: si controlla se c'e'): due tracce stereo, spezzoni a 2 s e 8 s
+        if (const auto aaf = juce::File::getCurrentWorkingDirectory().getChildFile ("import/logic/prova.aaf"); aaf.existsAsFile())
+        {
+            const auto x = fc::foreign::read (aaf, dir.getChildFile ("audio"));
+            const auto t = x.session["tracks"];
+            const bool shape = x.error.isEmpty() && x.tracks == 4 && x.clips == 8 && x.skipped.isEmpty();
+            expect (shape, "importa AAF di Logic: 4 tracce mono, 8 spezzoni, niente di scartato " + x.error + x.skipped.joinIntoString (","));
+            if (shape)
+            {
+                const auto second = t[0]["clips"][1];
+                expect ((int) second["start"] == 8 * 48000 && (int) second["offset"] == 6 * 48000 && (int) second["length"] == 12 * 48000
+                            && juce::File (second["file"].toString()).existsAsFile() && (double) t[0]["pan"] == -1.0 && (double) t[1]["pan"] == 1.0,
+                        "importa AAF di Logic: posizione, taglio, file trovato, L e R ai lati");
+            }
+        }
+
+        const auto r = fc::foreign::read (dir.getChildFile ("a.rpp"), dir.getChildFile ("audio"));
+        const auto a = fc::foreign::read (dir.getChildFile ("b.sesx"), dir.getChildFile ("audio"));
+        expect (r.error.isEmpty() && r.tracks == 2 && r.clips == 2 && r.cues == 1 && r.markers == 1,
+                "importa Reaper: 2 tracce, 2 spezzoni, 1 cue, 1 marker (" + juce::String (r.tracks) + " " + juce::String (r.clips) + " " + juce::String (r.cues) + " " + juce::String (r.markers) + ") " + r.error);
+        expect (a.error.isEmpty() && a.tracks == 1 && a.clips == 1, "importa Audition: 1 traccia, 1 spezzone " + a.error);
+        expect (! fc::foreign::read (dir.getChildFile ("media/tono.wav"), dir).error.isEmpty(), "importa: un file di altro tipo da' errore");
+        dir.getChildFile ("a.adb").replaceWithText (juce::JSON::toString (r.session));
+        dir.getChildFile ("b.adb").replaceWithText (juce::JSON::toString (a.session));
+
+        joinProject = std::make_unique<fc::Project> (formats, 48000.0);
+        joinProject->loadSession (dir.getChildFile ("a.adb"), [this, next, dir] (juce::String errs)
+        {
+            const auto& s = joinProject->getSession();
+            const bool shape = s.tracks.size() == 2 && s.tracks[0].clips.size() == 1 && s.tracks[1].clips.size() == 1 && s.cues.size() == 1 && s.markers.size() == 1;
+            expect (shape && errs.contains ("sparito.wav"), "importa Reaper: la sessione si apre e segnala il file mancante");
+            if (shape)
+            {
+                const auto& c = s.tracks[0].clips[0];
+                expect (c.start == 4 * 48000 && c.offset == 48000 && c.length == 96000 && c.fadeIn == 24000 && c.fadeOut == 12000 && c.muted
+                            && std::abs (c.gainDb + 6.02f) < 0.1f && c.asset != nullptr && ! c.asset->offline,
+                        "importa Reaper: posizione, taglio, dissolvenze, muto e volume; il file si ritrova per nome");
+                expect (std::abs (s.tracks[0].live->volumeDb.load() + 6.02f) < 0.1f && s.tracks[0].live->mute && std::abs (s.tracks[0].live->pan.load() + 0.25f) < 0.001f
+                            && s.tracks[1].live->trackType == fc::TrackGuide, "importa Reaper: fader, pan, muto e traccia ORIGINALE come Guida");
+                expect (s.cues[0].number == 1 && s.cues[0].character == "Marco" && s.cues[0].dialogue == "Grazie davvero." && s.cues[0].inPos == 2 * 48000,
+                        "importa Reaper: la battuta diventa un cue con personaggio e testo");
+                expect (s.markers[0].name == "Scena" && s.markers[0].pos == 5 * 48000 && s.markers[0].end == 9 * 48000, "importa Reaper: regione, senza il marker doppione del cue");
+                expect (joinProject->tcStartSec == 3600.0 && joinProject->tcFormat == 2, "importa Reaper: timecode di inizio e fotogrammi");
+            }
+            joinProject->loadSession (dir.getChildFile ("b.adb"), [this, next, dir] (juce::String e)
+            {
+                const auto& t = joinProject->getSession().tracks;
+                const bool one = e.isEmpty() && t.size() == 1 && t[0].clips.size() == 1;
+                expect (one && t[0].clips[0].start == 96000 && t[0].clips[0].offset == 48000 && t[0].clips[0].length == 48000 && t[0].clips[0].fadeIn == 24000
+                            && t[0].clips[0].muted && std::abs (t[0].clips[0].gainDb + 6.02f) < 0.1f && t[0].live->solo && std::abs (t[0].live->volumeDb.load() + 6.02f) < 0.1f,
+                        "importa Audition: i campioni a 44,1 kHz diventano i tempi giusti, con volume, muto, solo e dissolvenza " + e);
+                dir.deleteRecursively();
+                next();
             });
         });
     }
@@ -6159,7 +6293,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.71.0"; }
+    const juce::String getApplicationVersion() override { return "2.72.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

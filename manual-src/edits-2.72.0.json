@@ -1,0 +1,30 @@
+{
+ "it": [
+  [
+   "trascinando la corsia del video oppure scrivendo i millisecondi.</div>",
+   "trascinando la corsia del video oppure scrivendo i millisecondi.</div><h3 id=\"s5_1\">5.1 Importare un progetto di Reaper, Audition o Logic</h3><p><em>File &gt; Importa progetto (Reaper, Audition, Logic)</em> legge un progetto di <b>Reaper</b> (.rpp), una sessione multitraccia di <b>Adobe Audition</b> (.sesx) o un file <b>AAF</b>. Il risultato è una <b>sessione nuova</b>, salvata accanto al progetto con lo stesso nome (senza sovrascrivere file esistenti); l’originale non viene modificato. Alla fine un riepilogo dice quante tracce, spezzoni, cue e marker sono arrivati e cosa non è stato importato.</p><ul><li><b>Da tutti</b>: tracce, spezzoni con posizione e tagli.</li><li><b>Da Reaper</b> anche volume, dissolvenze, muto, pan, marker e regioni, il video e le battute: un elemento senza audio con delle note diventa un cue ADR; se la prima riga è del tipo «Cue 12 - Marco» ne prende numero e personaggio.</li><li><b>Da Audition</b> anche volume, dissolvenze, muto, solo e pan; i marker non vengono letti.</li><li><b>Logic Pro</b>: il progetto di Logic non si legge direttamente. In Logic usa <em>File &gt; Export &gt; Project as AAF File</em> e importa il file ottenuto, lasciandolo insieme alla cartella dell’audio. Le tracce stereo arrivano divise in due («-L» e «-R»), già messe ai lati. Logic non scrive i marker nell’AAF; volume e dissolvenze arrivano solo se sono scritti nel file, quindi controllali dopo l’importazione.</li></ul><p>Le tracce chiamate «Originale» o «Guida» diventano di tipo <b>Guida</b>; quelle come «Colonna internazionale» o «M&amp;E» diventano <b>M&amp;E</b>. Non vengono trasferiti effetti e plug-in, automazioni, MIDI, mandate e bus, cambi di velocità. I file audio non trovati restano come spezzoni vuoti: si recuperano con <em>File &gt; Ricollega i media mancanti</em>.</p>"
+  ],
+  [
+   "<a class=\"l2\" href=\"#s6\">6. Tracce</a>",
+   "<a class=\"l3\" href=\"#s5_1\">5.1 Importare un progetto di Reaper, Audition o Logic</a><a class=\"l2\" href=\"#s6\">6. Tracce</a>"
+  ],
+  [
+   "<li class=\"l2\"><a href=\"#s6\">6. Tracce</a></li>",
+   "<li class=\"l3\"><a href=\"#s5_1\">5.1 Importare un progetto di Reaper, Audition o Logic</a></li><li class=\"l2\"><a href=\"#s6\">6. Tracce</a></li>"
+  ]
+ ],
+ "en": [
+  [
+   "by dragging the video lane, or by typing the milliseconds.</div>",
+   "by dragging the video lane, or by typing the milliseconds.</div><h3 id=\"s5_1\">5.1 Importing a Reaper, Audition or Logic project</h3><p><em>File &gt; Import project (Reaper, Audition, Logic)</em> reads a <b>Reaper</b> project (.rpp), an <b>Adobe Audition</b> multitrack session (.sesx) or an <b>AAF</b> file. The result is a <b>new session</b>, saved next to the project under the same name (existing files are never overwritten); the original is left untouched. A summary then says how many tracks, clips, cues and markers arrived and what was not imported.</p><ul><li><b>From all of them</b>: tracks, clips with position and trims.</li><li><b>From Reaper</b> also volume, fades, mute, pan, markers and regions, the video and the script lines: an item with no audio but with notes becomes an ADR cue; if the first line looks like “Cue 12 - Marco”, number and character are taken from it.</li><li><b>From Audition</b> also volume, fades, mute, solo and pan; markers are not read.</li><li><b>Logic Pro</b>: Logic projects cannot be read directly. In Logic use <em>File &gt; Export &gt; Project as AAF File</em> and import that file, keeping it together with its audio folder. Stereo tracks arrive split in two (“-L” and “-R”), already panned to the sides. Logic does not write markers into the AAF; volume and fades arrive only if they are written in the file, so check them after importing.</li></ul><p>Tracks named “Original” or “Guide” become <b>Guide</b> tracks; those like “M&amp;E” or “Colonna internazionale” become <b>M&amp;E</b>. Effects and plug-ins, automation, MIDI, sends and buses and speed changes are not transferred. Audio files that cannot be found stay as empty clips: recover them with <em>File &gt; Relink missing media</em>.</p>"
+  ],
+  [
+   "<a class=\"l2\" href=\"#s6\">6. Tracks</a>",
+   "<a class=\"l3\" href=\"#s5_1\">5.1 Importing a Reaper, Audition or Logic project</a><a class=\"l2\" href=\"#s6\">6. Tracks</a>"
+  ],
+  [
+   "<li class=\"l2\"><a href=\"#s6\">6. Tracks</a></li>",
+   "<li class=\"l3\"><a href=\"#s5_1\">5.1 Importing a Reaper, Audition or Logic project</a></li><li class=\"l2\"><a href=\"#s6\">6. Tracks</a></li>"
+  ]
+ ]
+}

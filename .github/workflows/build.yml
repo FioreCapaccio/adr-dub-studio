@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "2.71.0"
+  APP_VERSION: "2.72.0"
 
 jobs:
   macos-universal:

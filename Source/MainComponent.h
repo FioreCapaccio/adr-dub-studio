@@ -99,6 +99,7 @@ private:
     void confirmDiscard (std::function<void()> proceed);
     void importDialog();
     void importVideoDialog();
+    void importProjectDialog();   // Reaper, Audition, AAF
     void loadVideo (const juce::File&);
     void exportDialog();
     void exportMarkersCsv();
