@@ -63,13 +63,13 @@ public:
     static const Voice& voice (int v)
     {
         static const Voice table[kVoices] = {
-            { TRX ("Narratore"),          { { HighPass,  70, 0, 0.707f }, { Bell, 130,  2.5f, 0.9f }, { Bell, 4000,  2.0f, 0.9f }, { HighShelf, 10000,  2.0f, 0.7f } } },
-            { TRX ("Uomo"),               { { HighPass,  80, 0, 0.707f }, { Bell, 220, -2.5f, 1.2f }, { Bell, 3000,  2.5f, 1.0f }, { HighShelf, 10000,  1.5f, 0.7f } } },
-            { TRX ("Uomo (voce grave)"),  { { HighPass,  60, 0, 0.707f }, { Bell, 160, -3.0f, 1.1f }, { Bell, 2500,  3.5f, 0.9f }, { HighShelf,  8000,  2.0f, 0.7f } } },
-            { TRX ("Donna"),              { { HighPass, 120, 0, 0.707f }, { Bell, 320, -2.0f, 1.1f }, { Bell, 4200,  2.0f, 1.0f }, { HighShelf, 11000,  1.5f, 0.7f } } },
-            { TRX ("Donna (voce acuta)"), { { HighPass, 150, 0, 0.707f }, { Bell, 400,  1.5f, 0.9f }, { Bell, 3000, -3.0f, 1.4f }, { HighShelf, 10000, -1.0f, 0.7f } } },
-            { TRX ("Bambino"),            { { HighPass, 170, 0, 0.707f }, { Bell, 500,  1.0f, 0.9f }, { Bell, 3500, -2.5f, 1.2f }, { HighShelf,  9000, -1.5f, 0.7f } } },
-            { TRX ("Anziano"),            { { HighPass,  90, 0, 0.707f }, { Bell, 220,  2.0f, 0.9f }, { Bell, 2800,  2.0f, 1.0f }, { HighShelf,  7000,  2.0f, 0.7f } } },
+            { TRX ("Narratore"),          { { HighPass,  70, 0, 0.707f }, { Bell, 130,  4.0f, 0.9f }, { Bell, 4000,  3.0f, 0.9f }, { HighShelf, 10000,  3.0f, 0.7f } } },
+            { TRX ("Uomo"),               { { HighPass,  80, 0, 0.707f }, { Bell, 220, -4.0f, 1.2f }, { Bell, 3000,  4.0f, 1.0f }, { HighShelf, 10000,  2.5f, 0.7f } } },
+            { TRX ("Uomo (voce grave)"),  { { HighPass,  60, 0, 0.707f }, { Bell, 160, -5.0f, 1.1f }, { Bell, 2500,  5.5f, 0.9f }, { HighShelf,  8000,  2.0f, 0.7f } } },
+            { TRX ("Donna"),              { { HighPass, 120, 0, 0.707f }, { Bell, 320, -3.0f, 1.1f }, { Bell, 4200,  3.0f, 1.0f }, { HighShelf, 11000,  2.5f, 0.7f } } },
+            { TRX ("Donna (voce acuta)"), { { HighPass, 150, 0, 0.707f }, { Bell, 400,  2.5f, 0.9f }, { Bell, 3000, -5.0f, 1.4f }, { HighShelf, 10000, -1.5f, 0.7f } } },
+            { TRX ("Bambino"),            { { HighPass, 170, 0, 0.707f }, { Bell, 500,  1.5f, 0.9f }, { Bell, 3500, -4.0f, 1.2f }, { HighShelf,  9000, -1.5f, 0.7f } } },
+            { TRX ("Anziano"),            { { HighPass,  90, 0, 0.707f }, { Bell, 220,  3.0f, 0.9f }, { Bell, 2800,  3.0f, 1.0f }, { HighShelf,  7000,  2.0f, 0.7f } } },
         };
         return table[juce::jlimit (0, kVoices - 1, v)];
     }

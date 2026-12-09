@@ -319,16 +319,16 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
         {
             return Preset { std::move (name), { { "size", size }, { "damp", damp }, { "width", width }, { "mix", mix }, { "pre", pre } } };
         };
-        return { room (TRANS ("Cucina"),          0.12f, 0.25f, 0.6f, 18.0f,   2.0f),
-                 room (TRANS ("Soggiorno"),       0.08f, 0.75f, 0.8f, 14.0f,   5.0f),
-                 room (TRANS ("Camera da letto"), 0.0f,  1.0f,  0.7f,  8.0f,   3.0f),
-                 room (TRANS ("Bagno"),           0.38f, 0.1f,  0.6f, 28.0f,   1.0f),
-                 room (TRANS ("Corridoio"),       0.55f, 0.35f, 0.3f, 25.0f,  10.0f),
-                 room (TRANS ("Garage"),          0.64f, 0.2f,  0.9f, 24.0f,  14.0f),
-                 room (TRANS ("Teatro"),          0.72f, 0.6f,  1.0f, 18.0f,  22.0f),
-                 room (TRANS ("Chiesa"),          0.85f, 0.45f, 1.0f, 30.0f,  35.0f),
+        return { room (TRANS ("Cucina"),          0.12f, 0.25f, 0.6f, 45.0f,   2.0f),
+                 room (TRANS ("Soggiorno"),       0.08f, 0.75f, 0.8f, 35.0f,   5.0f),
+                 room (TRANS ("Camera da letto"), 0.0f,  1.0f,  0.7f, 28.0f,   3.0f),
+                 room (TRANS ("Bagno"),           0.38f, 0.1f,  0.6f, 48.0f,   1.0f),
+                 room (TRANS ("Corridoio"),       0.55f, 0.35f, 0.3f, 42.0f,  10.0f),
+                 room (TRANS ("Garage"),          0.64f, 0.2f,  0.9f, 40.0f,  14.0f),
+                 room (TRANS ("Teatro"),          0.72f, 0.6f,  1.0f, 32.0f,  22.0f),
+                 room (TRANS ("Chiesa"),          0.85f, 0.45f, 1.0f, 40.0f,  35.0f),
                  room (TRANS ("Cattedrale"),      0.95f, 0.35f, 1.0f, 36.0f,  60.0f),
-                 room (TRANS ("Stadio"),          0.89f, 0.7f,  1.0f, 24.0f, 130.0f) };
+                 room (TRANS ("Stadio"),          0.89f, 0.7f,  1.0f, 36.0f, 130.0f) };
     }
     if (k == Scene)
     {
@@ -360,7 +360,7 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
         return { comp (TRANS ("Dialogo leggero"), -20.0f, 2.0f, 8.0f, 15.0f, 200.0f, 2.0f),
                  comp (TRANS ("Dialogo deciso"),  -28.0f, 4.0f, 6.0f,  8.0f, 150.0f, 6.0f),
                  comp (TRANS ("Voce avanti"),     -32.0f, 6.0f, 8.0f,  3.0f, 100.0f, 9.0f),
-                 comp (TRANS ("Frena le urla"),   -14.0f, 10.0f, 4.0f, 1.0f, 120.0f, 0.0f) };
+                 comp (TRANS ("Frena le urla"),   -20.0f, 10.0f, 4.0f, 1.0f, 120.0f, 0.0f) };
     }
     if (k == Denoise)
     {
@@ -392,7 +392,7 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
                  eq (TRANS ("Voce chiara"),    { { 20.0f, -14.0f }, { 80.0f, -8.0f }, { 160.0f, 0.0f }, { 350.0f, -2.0f }, { 1000.0f, 0.0f }, { 3200.0f, 4.0f }, { 7000.0f, 3.0f }, { 20000.0f, 1.0f } }),
                  eq (TRANS ("Voce calda"),     { { 20.0f, -6.0f }, { 70.0f, -2.0f }, { 160.0f, 3.5f }, { 350.0f, 1.5f }, { 1000.0f, 0.0f }, { 3500.0f, -1.5f }, { 9000.0f, -2.5f }, { 20000.0f, -3.0f } }),
                  eq (TRANS ("Meno rimbombo"),  { { 20.0f, -15.0f }, { 60.0f, -10.0f }, { 120.0f, -5.0f }, { 260.0f, -5.0f }, { 600.0f, 0.0f }, { 20000.0f, 0.0f } }),
-                 eq (TRANS ("Meno nasale"),    { { 20.0f, 0.0f }, { 450.0f, 0.0f }, { 850.0f, -5.0f }, { 1300.0f, -5.0f }, { 2600.0f, 0.0f }, { 5000.0f, 1.5f }, { 20000.0f, 0.0f } }) };
+                 eq (TRANS ("Meno nasale"),    { { 20.0f, 0.0f }, { 350.0f, 0.0f }, { 700.0f, -6.0f }, { 1600.0f, -6.0f }, { 3200.0f, 0.0f }, { 5000.0f, 1.5f }, { 20000.0f, 0.0f } }) };
         for (int v = 0; v < ParamEq::kVoices; ++v)
         {
             ParamEq voiceEq;
@@ -407,14 +407,14 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
     if (k == Filter)
     {
         auto f = [] (juce::String name, float low, float high) { return Preset { std::move (name), { { "hp", low }, { "lp", high } } }; };
-        return { f (TRANS ("Dialogo pulito"), 80.0f, 20000.0f), f (TRANS ("Presa diretta"), 120.0f, 14000.0f), f (TRANS ("Meno fruscio"), 80.0f, 9000.0f),
-                 f (TRANS ("Voce ovattata"), 20.0f, 2500.0f), f (TRANS ("Vecchia registrazione"), 150.0f, 6000.0f) };
+        return { f (TRANS ("Dialogo pulito"), 110.0f, 12000.0f), f (TRANS ("Presa diretta"), 160.0f, 9000.0f), f (TRANS ("Meno fruscio"), 90.0f, 7000.0f),
+                 f (TRANS ("Voce ovattata"), 20.0f, 2500.0f), f (TRANS ("Vecchia registrazione"), 300.0f, 4500.0f) };
     }
     if (k == DeEsser)
     {
         auto d = [] (juce::String name, float freq, float thr, float max) { return Preset { std::move (name), { { "freq", freq }, { "thr", thr }, { "max", max } } }; };
-        return { d (TRANS ("Leggero"), 6500.0f, -28.0f, 4.0f), d (TRANS ("Uomo"), 5500.0f, -32.0f, 8.0f), d (TRANS ("Donna"), 7500.0f, -32.0f, 8.0f),
-                 d (TRANS ("Bambino"), 8500.0f, -32.0f, 7.0f), d (TRANS ("Forte"), 6500.0f, -38.0f, 14.0f) };
+        return { d (TRANS ("Leggero"), 6500.0f, -42.0f, 4.0f), d (TRANS ("Uomo"), 5500.0f, -46.0f, 8.0f), d (TRANS ("Donna"), 7500.0f, -50.0f, 8.0f),
+                 d (TRANS ("Bambino"), 8500.0f, -50.0f, 7.0f), d (TRANS ("Forte"), 6500.0f, -50.0f, 14.0f) };
     }
     if (k == Gate)
     {
@@ -429,18 +429,18 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
     if (k == Multiband)
     {
         struct Band { float thr, ratio, gain; };
-        auto m = [] (juce::String name, float xo1, float xo2, float att, float rel, Band low, Band mid, Band high)
+        auto m = [] (juce::String name, float xo1, float xo2, float att, float rel, float out, Band low, Band mid, Band high)
         {
-            return Preset { std::move (name), { { "xo1", xo1 }, { "xo2", xo2 }, { "att", att }, { "rel", rel }, { "out", 0.0f },
+            return Preset { std::move (name), { { "xo1", xo1 }, { "xo2", xo2 }, { "att", att }, { "rel", rel }, { "out", out },
                                                 { "lowThr", low.thr }, { "lowRatio", low.ratio }, { "lowGain", low.gain },
                                                 { "midThr", mid.thr }, { "midRatio", mid.ratio }, { "midGain", mid.gain },
                                                 { "highThr", high.thr }, { "highRatio", high.ratio }, { "highGain", high.gain } } };
         };
-        return { m (TRANS ("Dialogo uniforme"), 200.0f, 3000.0f, 10.0f, 150.0f, { -24.0f, 3.0f,  0.0f }, { -24.0f, 2.5f, 0.0f }, { -28.0f, 2.5f, 0.0f }),
-                 m (TRANS ("Voce avanti"),      200.0f, 3500.0f,  8.0f, 120.0f, { -28.0f, 3.0f, -1.0f }, { -28.0f, 3.0f, 2.0f }, { -30.0f, 2.5f, 1.5f }),
-                 m (TRANS ("Meno rimbombo"),    250.0f, 3000.0f, 15.0f, 200.0f, { -34.0f, 5.0f, -1.0f }, { -24.0f, 1.0f, 0.0f }, { -24.0f, 1.0f, 0.0f }),
-                 m (TRANS ("Meno asprezza"),    200.0f, 4000.0f,  2.0f,  80.0f, { -24.0f, 1.0f,  0.0f }, { -24.0f, 1.0f, 0.0f }, { -32.0f, 5.0f, 0.0f }),
-                 m (TRANS ("Mix finale TV"),    150.0f, 4000.0f, 20.0f, 250.0f, { -20.0f, 2.0f,  0.0f }, { -20.0f, 2.0f, 0.0f }, { -22.0f, 2.0f, 0.0f }) };
+        return { m (TRANS ("Dialogo uniforme"), 200.0f, 3000.0f, 10.0f, 150.0f, 4.0f, { -40.0f, 3.0f,  0.0f }, { -38.0f, 2.5f, 0.0f }, { -52.0f, 2.5f, 0.0f }),
+                 m (TRANS ("Voce avanti"),      200.0f, 3500.0f,  8.0f, 120.0f, 4.0f, { -42.0f, 3.0f, -1.5f }, { -40.0f, 3.0f, 2.5f }, { -54.0f, 2.5f, 2.0f }),
+                 m (TRANS ("Meno rimbombo"),    250.0f, 3000.0f, 15.0f, 200.0f, 0.0f, { -46.0f, 6.0f, -2.0f }, { -24.0f, 1.0f, 0.0f }, { -24.0f, 1.0f, 0.0f }),
+                 m (TRANS ("Meno asprezza"),    200.0f, 4000.0f,  2.0f,  80.0f, 0.0f, { -24.0f, 1.0f,  0.0f }, { -24.0f, 1.0f, 0.0f }, { -58.0f, 6.0f, 0.0f }),
+                 m (TRANS ("Mix finale TV"),    150.0f, 4000.0f, 20.0f, 250.0f, 3.0f, { -38.0f, 3.0f,  1.0f }, { -36.0f, 2.5f, 0.0f }, { -50.0f, 2.5f, 1.0f }) };
     }
     if (k == Delay)
     {

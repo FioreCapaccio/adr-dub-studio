@@ -5522,6 +5522,63 @@ private:
             expect (bad.isEmpty(), "preset di voci ambientate e compressore: valori validi e livelli plausibili (" + bad.joinIntoString (", ") + ")");
         }
 
+        // ogni preset deve cambiare la voce, e due preset dello stesso effetto non devono suonare uguali. Voce vera a livello da dialogo
+        // (picchi a -10 dB): con soglie pensate per segnali forti molti preset non toccavano nulla
+        {
+            const auto& src = project->getSession().tracks[0].clips[0].asset->audio;
+            const int n = juce::jmin (src.getNumSamples(), (int) (sr * 12));
+            const float scale = 0.316f / juce::jmax (0.01f, src.getMagnitude (0, n));
+            std::vector<float> voice ((size_t) n);
+            for (int i = 0; i < n; ++i) voice[(size_t) i] = src.getSample (0, i) * scale;
+            auto render = [&] (FX::Kind k, const FX::Preset& pr)
+            {
+                auto fx = make (k, {});
+                for (auto& v : pr.values) { auto* p = fx->param (v.first); p->setValueNotifyingHost (p->convertTo0to1 (v.second)); }
+                juce::AudioBuffer<float> o;
+                run (*fx, voice, o);
+                std::vector<float> out ((size_t) n, 0.0f);
+                for (int i = 0, lat = fx->getLatencySamples(); i + lat < n; ++i) out[(size_t) i] = o.getSample (0, i + lat);
+                return out;
+            };
+            auto diffDb = [&] (const std::vector<float>& a, const std::vector<float>& b)
+            {
+                double d = 0.0, e = 0.0;
+                for (size_t i = 0; i < voice.size(); ++i) { d += (double) (a[i] - b[i]) * (a[i] - b[i]); e += (double) voice[i] * voice[i]; }
+                return 10.0 * std::log10 (d / e + 1.0e-12);
+            };
+            juce::StringArray flat;
+            for (int k = 0; k < FX::numKinds; ++k)
+            {
+                if (k == FX::Denoise || k == FX::CloneReverb || k == FX::DeEsser || k == FX::Gate) continue;   // i primi due vogliono un profilo, gli altri agiscono solo su sibilanti e silenzi: provati sotto
+                const auto list = FX::presets ((FX::Kind) k);
+                std::vector<std::vector<float>> outs;
+                for (auto& pr : list) outs.push_back (render ((FX::Kind) k, pr));
+                for (size_t i = 0; i < list.size(); ++i)
+                {
+                    const bool transparent = list[i].name == TRANS ("Naturale") || list[i].name == TRANS ("Piatta");
+                    if (! transparent && diffDb (outs[i], voice) < -22.0) flat.add (FX::kindName ((FX::Kind) k) + ": " + list[i].name + " non cambia la voce");
+                    for (size_t j = 0; j < i; ++j)
+                        if (diffDb (outs[i], outs[j]) < -30.0 && ! (transparent && diffDb (outs[j], voice) < -26.0))
+                            flat.add (FX::kindName ((FX::Kind) k) + ": " + list[j].name + " e " + list[i].name + " suonano uguali");
+                }
+            }
+            // de-esser: sibilanti (rumore bianco a -30 dB) e gate: rumore di fondo (-63 dB) devono calare per ogni preset
+            juce::Random rnd (9);
+            std::vector<float> hiss ((size_t) (sr * 2)), room ((size_t) (sr * 2));
+            for (size_t i = 0; i < hiss.size(); ++i) { hiss[i] = 0.03f * (rnd.nextFloat() * 2.0f - 1.0f); room[i] = 0.0007f * (rnd.nextFloat() * 2.0f - 1.0f); }
+            for (auto [k, sig, minDb] : { std::tuple (FX::DeEsser, &hiss, 2.0), std::tuple (FX::Gate, &room, 10.0) })
+                for (auto& pr : FX::presets (k))
+                {
+                    auto fx = make (k, {});
+                    for (auto& v : pr.values) { auto* p = fx->param (v.first); p->setValueNotifyingHost (p->convertTo0to1 (v.second)); }
+                    juce::AudioBuffer<float> o;
+                    run (*fx, *sig, o);
+                    const double drop = juce::Decibels::gainToDecibels (0.03 / std::sqrt (3.0) * (k == FX::Gate ? 0.0007 / 0.03 : 1.0) / (o.getRMSLevel (0, (int) sr, (int) sr) + 1.0e-9));
+                    if (drop < minDb) flat.add (FX::kindName (k) + ": " + pr.name + " riduce solo " + juce::String (drop, 1) + " dB");
+                }
+            expect (flat.isEmpty(), "preset: ognuno cambia la voce e suonano diversi tra loro (" + flat.joinIntoString ("; ") + ")");
+        }
+
         // preset di tutti gli effetti: ognuno ne ha, con valori nei limiti e un'uscita finita
         {
             juce::StringArray bad;
@@ -6461,7 +6518,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.74.0"; }
+    const juce::String getApplicationVersion() override { return "2.75.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override
