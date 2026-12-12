@@ -4636,10 +4636,24 @@ void MainComponent::matchTrackLevel (int trackId)
     m.addItem (2, TRANS ("Volume reale (picco)"));
     m.addSeparator();
     m.addItem (3, TRANS ("Ripristina il volume originale (0 dB)"));
+    m.addSectionHeader (TRANS ("Timbro (stesso microfono)"));
+    int guideId = -1;
+    juce::PopupMenu others;
+    for (auto& t : project->getSession().tracks)
+    {
+        if (t.id == trackId || t.clips.empty()) continue;
+        if (guideId < 0 && t.live->trackType.load() == TrackGuide) guideId = t.id;
+        others.addItem (1000 + t.id, t.name);
+    }
+    m.addItem (4, TRANS ("Equalizzazione come l'originale"), guideId >= 0);
+    m.addSubMenu (TRANS ("Equalizzazione come la traccia"), others, others.getNumItems() > 0);
+    m.addItem (5, TRANS ("Togli l'equalizzazione copiata"));
     juce::Component::SafePointer<MainComponent> safe (this);
-    m.showMenuAsync (juce::PopupMenu::Options(), [safe, trackId] (int r)
+    m.showMenuAsync (juce::PopupMenu::Options(), [safe, trackId, guideId] (int r)
     {
         if (safe == nullptr || r == 0) return;
+        if (r == 4 || r >= 1000) { safe->matchTrackTone (trackId, r == 4 ? guideId : r - 1000); return; }
+        if (r == 5) { if (auto* t = safe->project->findTrack (trackId)) safe->removeToneMatch (*t->live); return; }
         if (r == 3)
         {
             if (! safe->project->resetClipGains (trackId)) safe->showError (TRANS ("La traccia e' bloccata o congelata."));
@@ -4653,6 +4667,44 @@ void MainComponent::matchTrackLevel (int trackId)
             if (safe != nullptr && note.isNotEmpty())
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, TRANS ("Volume come l'originale"), note);
         });
+    });
+}
+
+void MainComponent::removeToneMatch (TrackLive& live)
+{
+    if (const auto chain = live.getChain())
+        for (int i = (int) chain->slots.size(); --i >= 0;)
+            if (const auto* fx = dynamic_cast<const BuiltinFx*> (chain->slots[(size_t) i]->plugin.get()); fx != nullptr && fx->eqFrom.isNotEmpty())
+                pluginHost->removeSlot (live, i);
+}
+
+void MainComponent::matchTrackTone (int targetId, int sourceId)
+{
+    if (engine.isRecording()) return;
+    const auto* source = project->findTrack (sourceId);
+    if (source == nullptr) return;
+    engine.stop();   // il rendering usa gli stessi plug-in del motore: il trasporto deve essere fermo
+    const auto from = source->name;
+    juce::Component::SafePointer<MainComponent> safe (this);
+    project->matchTone (targetId, sourceId, [safe, targetId, from] (std::vector<float> gains, juce::String err)
+    {
+        if (safe == nullptr) return;
+        if (err.isNotEmpty()) { safe->showError (err); return; }
+        auto* t = safe->project->findTrack (targetId);
+        if (t == nullptr || (int) gains.size() != BuiltinFx::numBands) return;
+        BuiltinFx eq (BuiltinFx::CurveEq);
+        eq.eqFrom = from;
+        for (int i = 0; i < BuiltinFx::numBands; ++i)
+            if (auto* p = eq.param (BuiltinFx::bandId (i))) p->setValueNotifyingHost (p->convertTo0to1 (gains[(size_t) i]));
+        juce::MemoryBlock state;
+        eq.getStateInformation (state);
+        safe->removeToneMatch (*t->live);
+        safe->pluginHost->addBuiltin (t->live, BuiltinFx::CurveEq, [safe, from] (juce::String problem)
+        {
+            if (safe != nullptr && problem.isEmpty())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, TRANS ("Equalizzazione copiata"),
+                    TRANS ("Timbro copiato da: ") + from + "\n\n" + TRANS ("Nella catena della traccia c'e' l'Equalizzatore a curva: con Intensita' si attenua o si rinforza, e si puo' ritoccare, spegnere o togliere."));
+        }, state.toBase64Encoding());
     });
 }
 

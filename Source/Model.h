@@ -133,7 +133,7 @@ struct ClipFx
 };
 
 /** Passa il buffer stereo nei processori, uno dopo l'altro, compensando la latenza di ognuno. */
-void renderThrough (const std::vector<juce::AudioProcessor*>&, juce::AudioBuffer<float>&, double rate);
+void renderThrough (const std::vector<juce::AudioProcessor*>&, juce::AudioBuffer<float>&, double rate, bool mono = false);
 
 struct Clip
 {
@@ -380,6 +380,8 @@ struct Track
     std::shared_ptr<TrackLive> live = std::make_shared<TrackLive>();
     std::vector<Clip> clips;
     std::vector<AutoPoint> volAuto, panAuto, sendAAuto, sendBAuto;   // curve di automazione (ordinate per posizione)
+    /** Nessuno spezzone stereo: i plug-in interni lasciano la traccia mono. */
+    bool isMono() const noexcept { for (auto& c : clips) if (c.asset != nullptr && c.asset->numChannels() > 1) return false; return true; }
 
     std::vector<AutoPoint>& lane (int p) noexcept { return p == AutoPan ? panAuto : (p == AutoSendA ? sendAAuto : (p == AutoSendB ? sendBAuto : volAuto)); }
     const std::vector<AutoPoint>& lane (int p) const noexcept { return p == AutoPan ? panAuto : (p == AutoSendA ? sendAAuto : (p == AutoSendB ? sendBAuto : volAuto)); }
@@ -564,6 +566,10 @@ struct Session
 };
 
 //==============================================================================
+/** Il lavoro di matchTone (bloccante): guadagni dell'Equalizzatore a curva per la traccia 'targetId'. */
+bool toneCurve (const Session&, juce::AudioFormatManager&, double rate, int targetId, int sourceId,
+                std::vector<float>& gains, juce::String& error, const std::function<bool (double)>& progress = {});
+
 /** Modello della sessione (solo thread messaggi): tracce, clip, selezione, undo/redo, salvataggio. */
 class Project : public juce::ChangeBroadcaster
 {
@@ -716,6 +722,8 @@ public:
     /** Il guadagno di ogni spezzone della traccia diventa quello che lo porta al livello delle tracce Guida nello stesso punto
         (loudness, oppure picco se 'peak'). Un solo passo di undo; 'done' riceve cosa e' stato saltato o limitato (vuoto = tutto bene). */
     void matchLevelToGuide (int trackId, bool peak, std::function<void (juce::String)> done);
+    /** Curva (31 bande) che da' alla traccia il timbro di un'altra; il trasporto deve essere fermo. */
+    void matchTone (int targetId, int sourceId, std::function<void (std::vector<float> gains, juce::String error)> done);
     /** Riporta a 0 dB il guadagno di tutti gli spezzoni della traccia (il volume del file com'e'). False se la traccia e' bloccata o congelata. */
     bool resetClipGains (int trackId);
     void showAllTracks();

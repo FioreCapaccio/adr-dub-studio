@@ -1,4 +1,6 @@
 #include "Model.h"
+#include "BuiltinFx.h"
+#include "ToneMatch.h"
 #include "TrackIcons.h"
 #include "ExportEngine.h"
 #include "AudioTools.h"
@@ -1715,6 +1717,78 @@ int Project::stripSilence (const std::vector<int64_t>& clipIds, float thresholdD
     return (int) edits.size();
 }
 
+bool toneCurve (const Session& session, juce::AudioFormatManager& formats, double rate, int targetId, int sourceId,
+                std::vector<float>& gains, juce::String& error, const std::function<bool (double)>& progress)
+{
+    tonematch::Bands spec[2];
+    const int ids[2] { sourceId, targetId };
+    for (int k = 0; k < 2; ++k)
+    {
+        Session s = session.cloneDetached();
+        int64_t end = 0;
+        juce::String name;
+        for (auto& t : s.tracks)
+        {
+            if (t.id != ids[k]) continue;
+            t.reference = false;
+            name = t.name;
+            for (auto& c : t.clips) end = juce::jmax (end, c.end());
+            // la traccia da correggere si misura senza l'equalizzazione copiata la volta prima
+            if (k == 1)
+                if (const auto chain = t.live->getChain())
+                {
+                    auto kept = std::make_shared<InsertChain>();
+                    for (auto& sl : chain->slots)
+                    {
+                        const auto* fx = dynamic_cast<const BuiltinFx*> (sl->plugin.get());
+                        if (fx == nullptr || fx->eqFrom.isEmpty()) kept->slots.push_back (sl);
+                    }
+                    t.live->setChain (kept);
+                }
+        }
+        const auto file = juce::File::createTempFile (".wav");
+        AssetPtr a;
+        if (end > 0 && renderTrackProcessed (s, ids[k], rate, end, file, progress, error))
+            a = loadAsset (formats, file, rate, error);
+        bool ok = false;
+        if (a != nullptr)
+        {
+            juce::AudioBuffer<float> mono (1, a->audio.getNumSamples());
+            mono.clear();
+            for (int c = 0; c < a->audio.getNumChannels(); ++c) mono.addFrom (0, 0, a->audio, c, 0, mono.getNumSamples(), 1.0f / (float) a->audio.getNumChannels());
+            ok = tonematch::spectrum (mono.getReadPointer (0), mono.getNumSamples(), rate, spec[k]);
+        }
+        file.deleteFile();
+        if (! ok)
+        {
+            if (error.isEmpty()) error = TRANS ("Nella traccia non c'e' abbastanza parlato (serve almeno un secondo): ") + name;
+            return false;
+        }
+    }
+    const auto c = tonematch::curve (spec[0], spec[1]);
+    gains.assign (c.begin(), c.end());
+    return true;
+}
+
+void Project::matchTone (int targetId, int sourceId, std::function<void (std::vector<float>, juce::String)> done)
+{
+    const auto* track = findTrack (targetId);
+    if (track == nullptr || track->editLocked()) { if (done) done ({}, TRANS ("La traccia e' bloccata o congelata.")); return; }
+
+    const double rate = sampleRate;
+    auto* fm = &formats;
+    auto snap = std::make_shared<Session> (session.cloneDetached());
+    runAsync ([=, this]() -> std::function<void()>
+    {
+        std::vector<float> gains;
+        juce::String err;
+        setTask (TRANS ("Confronto il timbro delle due tracce"), 0.0f);
+        toneCurve (*snap, *fm, rate, targetId, sourceId, gains, err, [this] (double p) { setTask (TRANS ("Confronto il timbro delle due tracce"), (float) p); return true; });
+        setTask ({}, -1.0f);
+        return [=] { if (done) done (gains, err); };
+    });
+}
+
 void Project::matchLevelToGuide (int trackId, bool peak, std::function<void (juce::String)> done)
 {
     struct Piece { int64_t id; AssetPtr asset; int64_t start, offset, length; float gain; };
@@ -1895,13 +1969,14 @@ void Project::processClips (const std::vector<int64_t>& clipIds, int opInt, doub
 
 //==============================================================================
 // Effetti sul singolo spezzone
-void renderThrough (const std::vector<juce::AudioProcessor*>& procs, juce::AudioBuffer<float>& buf, double rate)
+void renderThrough (const std::vector<juce::AudioProcessor*>& procs, juce::AudioBuffer<float>& buf, double rate, bool mono)
 {
     constexpr int block = 512;
     juce::MidiBuffer midi;
     const int n = buf.getNumSamples();
     for (auto* p : procs)
     {
+        BuiltinFx::setMono (*p, mono);
         p->setNonRealtime (true);
         p->setRateAndBufferSizeDetails (rate, block);
         p->prepareToPlay (rate, block);
@@ -1979,7 +2054,7 @@ void Project::setClipEffects (int64_t clipId, std::vector<ClipFx::Item> items, s
         buf.clear();
         const int nch = dry->audio.getNumChannels();
         for (int ch = 0; ch < 2; ++ch) buf.copyFrom (ch, 0, dry->audio, juce::jmin (ch, nch - 1), (int) fx->dryOffset, (int) fx->body);
-        renderThrough (procs, buf, rate);
+        renderThrough (procs, buf, rate, nch == 1);
 
         // uno spezzone mono resta mono se l'effetto non ha aperto la stereofonia
         const bool mono = nch == 1 && std::equal (buf.getReadPointer (0), buf.getReadPointer (0) + buf.getNumSamples(), buf.getReadPointer (1));

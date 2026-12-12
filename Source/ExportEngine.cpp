@@ -1,4 +1,5 @@
 #include "ExportEngine.h"
+#include "BuiltinFx.h"
 #include "TrackPresets.h"
 
 namespace fc
@@ -52,12 +53,12 @@ std::unique_ptr<juce::AudioFormatWriter> makeWriter (const juce::String& format,
 
 /** Fase 1: renderizza (mixer + eventualmente bus master) in un file temporaneo float a 32 bit alla frequenza della sessione. */
 bool renderToTemp (const Session& source, double rate, int64_t start, int64_t total, bool withMaster, const juce::File& temp,
-                   Measure* measure, const std::function<bool (double)>& progress, juce::String& error)
+                   Measure* measure, const std::function<bool (double)>& progress, juce::String& error, int channels = 2)
 {
     Session s = source.cloneDetached();
     OfflinePlugins plugins (s);
 
-    std::unique_ptr<juce::AudioFormatWriter> writer = makeWriter ("wav", temp, rate, 32, error);
+    std::unique_ptr<juce::AudioFormatWriter> writer = makeWriter ("wav", temp, rate, 32, error, channels);
     if (writer == nullptr) return false;
 
     Mixer mixer;
@@ -334,7 +335,11 @@ bool renderTrackProcessed (const Session& source, int trackId, double rate, int6
     l.volumeDb = 0.0f; l.pan = 0.0f; l.mute = false; l.solo = false; l.invert = false; l.autoMode = 0;   // fader, pan e polarita' restano vivi dopo il freeze
     l.limiterOn = false; l.outBus = 0; l.sendDb[0] = -80.0f; l.sendDb[1] = -80.0f;
     for (auto& x : one.aux) x->volumeDb = -80.0f;
-    return renderToTemp (one, rate, 0, total, false, dest, nullptr, progress, error);
+    bool mono = t.isMono();   // un plug-in esterno puo' aprire la stereofonia: in quel caso il freeze resta stereo
+    if (const auto chain = l.getChain())
+        for (auto& s : chain->slots)
+            mono = mono && (s->bypass.load() || s->desc.pluginFormatName == BuiltinFx::formatName);
+    return renderToTemp (one, rate, 0, total, false, dest, nullptr, progress, error, mono ? 1 : 2);
 }
 
 ExportResult exportSession (const Session& session, double rate, const ExportOptions& o, const juce::File& target,

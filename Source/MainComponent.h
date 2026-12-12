@@ -317,6 +317,8 @@ private:
     void applyLayout (int index, bool resizeTracks);
     void exportCueSheet();
     void alignSelectedToGuide();
+    void matchTrackTone (int targetId, int sourceId);
+    void removeToneMatch (TrackLive&);
     void matchTrackLevel (int trackId);   // tasto = ORIG di mixer e timeline
     void alignPhrasesSelected();
     int64_t singleSelectedClip() const;   // il solo clip selezionato, 0 se non e' uno solo

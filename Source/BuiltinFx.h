@@ -49,6 +49,8 @@ public:
     float curveDbAt (float hz) const noexcept;
     /** Riduzione del rumore (nullptr per gli altri effetti): l'editor la usa per imparare e disegnare il profilo. */
     NoiseReducer* noiseReducer() const noexcept { return reducer.get(); }
+    /** Equalizzatore a curva creato da "Equalizzazione come...": da dove e' copiata (vuoto = messo a mano). */
+    juce::String eqFrom;
     // Clona riverbero: il profilo copiato da uno spezzone (clic destro > Copia il riverbero)
     const reverbclone::Profile& clonedReverb() const noexcept { return cloned; }
     const juce::String& clonedFrom() const noexcept { return clonedName; }
@@ -82,6 +84,9 @@ public:
     double currentRate() const noexcept { return rate; }
 
     Kind getKind() const noexcept { return kind; }
+    /** Traccia o spezzone mono: l'effetto si applica ma non apre la stereofonia (destra = sinistra). Da chiamare prima di processBlock. */
+    static void setMono (juce::AudioProcessor& p, bool m) { if (auto* fx = dynamic_cast<BuiltinFx*> (&p)) fx->mono = m; }
+
     /** Parametro per identificatore (nei test). */
     juce::RangedAudioParameter* param (const juce::String& id) const;
 
@@ -171,6 +176,7 @@ private:
     reverbclone::Profile cloned;
     juce::String clonedName, builtKey;
     std::atomic<bool> hasImpulse { false };
+    bool mono = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BuiltinFx)
 };

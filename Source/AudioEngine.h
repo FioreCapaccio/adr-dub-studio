@@ -9,7 +9,7 @@
 namespace fc
 {
 /** Esegue gli inserti plug-in di una traccia (o del master) in place su un buffer stereo (thread audio o export). */
-void runInserts (const TrackLive& live, juce::AudioBuffer<float>& buf, int n, juce::MidiBuffer& midi);
+void runInserts (const TrackLive& live, juce::AudioBuffer<float>& buf, int n, juce::MidiBuffer& midi, bool mono = false);
 
 /** Somma delle latenze dei plug-in attivi (pronti e non in bypass) di una catena. realtime: usa la lettura non bloccante. */
 int insertsLatency (const TrackLive& live, bool realtime);

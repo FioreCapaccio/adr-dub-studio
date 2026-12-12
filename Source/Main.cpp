@@ -3363,6 +3363,8 @@ private:
             auto& p = *freezeProject;
             expect (err.isEmpty() && p.getSession().tracks[0].frozen != nullptr, "Freeze: traccia congelata " + err);
             expect (p.trackLocked (tid), "Freeze: la traccia congelata e' protetta dalle modifiche");
+            const auto& tr = p.getSession().tracks[0];
+            expect (tr.frozen != nullptr && tr.frozen->numChannels() == (tr.isMono() ? 1 : 2), "Freeze: mono resta mono, stereo resta stereo (" + juce::String (tr.frozen != nullptr ? tr.frozen->numChannels() : 0) + " canali)");
             const auto after = renderAt (30000);
             float diff = 0.0f, peak = 0.0f;
             for (int i = 1024; i < 2048; ++i) { diff = juce::jmax (diff, std::abs (after.getSample (0, i) - before.getSample (0, i))); peak = juce::jmax (peak, std::abs (before.getSample (0, i))); }
@@ -5579,6 +5581,99 @@ private:
             expect (flat.isEmpty(), "preset: ognuno cambia la voce e suonano diversi tra loro (" + flat.joinIntoString ("; ") + ")");
         }
 
+        // traccia mono: nessun effetto interno apre la stereofonia; una traccia stereo resta stereo
+        {
+            const auto sig = sine (700.0, 0.3f, 24000);
+            juce::StringArray wide;
+            juce::AudioBuffer<float> o;
+            for (int k = 0; k < FX::numKinds; ++k)
+            {
+                auto fx = make ((FX::Kind) k, {});
+                if (auto* p = fx->param ("ping")) p->setValueNotifyingHost (1.0f);
+                FX::setMono (*fx, true);
+                run (*fx, sig, o);
+                if (! std::equal (o.getReadPointer (0), o.getReadPointer (0) + o.getNumSamples(), o.getReadPointer (1))) wide.add (FX::kindName ((FX::Kind) k));
+            }
+            expect (wide.isEmpty(), "mono: nessun effetto interno apre la stereofonia (" + wide.joinIntoString (", ") + ")");
+
+            auto width = [&] (int channels)
+            {
+                fc::Project p (formats, sr);
+                p.newSession (false);
+                p.addTrack();
+                auto a = std::make_shared<fc::Asset>();
+                a->audio.setSize (channels, (int) sig.size());
+                for (int c = 0; c < channels; ++c) a->audio.copyFrom (c, 0, sig.data(), (int) sig.size());
+                fc::Clip clip;
+                clip.id = 1; clip.asset = a; clip.length = a->length();
+                p.edit().tracks[0].clips = { clip };
+                auto slot = std::make_shared<fc::InsertSlot>();
+                slot->desc = FX::describe (FX::Reverb);
+                slot->plugin = make (FX::Reverb, { { "mix", 60.0f } });
+                slot->ready = true;
+                auto chain = std::make_shared<fc::InsertChain>();
+                chain->slots.push_back (slot);
+                p.getSession().tracks[0].live->setChain (chain);
+                // il freeze scrive un file con gli stessi canali della traccia
+                const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("selftest_mono", ".wav");
+                juce::String err;
+                fc::renderTrackProcessed (p.getSession(), p.getSession().tracks[0].id, sr, 24000, f, {}, err);
+                std::unique_ptr<juce::AudioFormatReader> rd (formats.createReaderFor (f));
+                expect (rd != nullptr && (int) rd->numChannels == channels, "mono: il freeze di una traccia a " + juce::String (channels) + " canali resta a " + juce::String (channels) + " " + err);
+                rd.reset();
+                f.deleteFile();
+                fc::Mixer m;
+                juce::AudioBuffer<float> out (2, 24000);
+                m.render (p.getSession(), 0, out, 0, 24000);
+                float d = 0.0f;
+                for (int i = 0; i < 24000; ++i) d = juce::jmax (d, std::abs (out.getSample (0, i) - out.getSample (1, i)));
+                return d;
+            };
+            const float dm = width (1), ds = width (2);
+            expect (dm == 0.0f && ds > 0.01f, "mono: il riverbero lascia mono la traccia mono e stereo quella stereo (" + juce::String (dm, 4) + " / " + juce::String (ds, 4) + ")");
+        }
+
+        // equalizzatore a curva: l'intensita' scala la curva
+        {
+            auto e = make (FX::CurveEq, { { "g16", 12.0f }, { "amount", 50.0f } });
+            const float half = e->curveDbAt (FX::bandHz (16));
+            e->param ("amount")->setValueNotifyingHost (0.0f);
+            expect (std::abs (half - 6.0f) < 0.1f && e->curveDbAt (FX::bandHz (16)) == 0.0f, "EQ a curva: intensita' 50% dimezza, 0% la spegne (" + juce::String (half, 2) + " dB)");
+        }
+
+        // equalizzazione copiata: la traccia piatta deve prendere il timbro di quella equalizzata
+        {
+            juce::Random rnd (7);
+            auto noise = std::make_shared<fc::Asset>();
+            noise->audio.setSize (1, (int) (4 * sr));
+            for (int i = 0; i < noise->audio.getNumSamples(); ++i) noise->audio.setSample (0, i, rnd.nextFloat() * 0.2f - 0.1f);
+            auto dark = std::make_shared<fc::Asset>();   // lo stesso rumore con meno acuti
+            dark->audio.makeCopyOf (noise->audio);
+            juce::IIRFilter shelf;
+            shelf.setCoefficients (juce::IIRCoefficients::makeHighShelf (sr, 3000.0, 0.707, 0.355f));   // -9 dB
+            shelf.processSamples (dark->audio.getWritePointer (0), dark->audio.getNumSamples());
+
+            fc::Project p (formats, sr);
+            p.newSession (false);
+            p.addTrack();
+            p.addTrack();
+            fc::Clip a; a.id = 1; a.asset = dark; a.length = dark->length();
+            fc::Clip b; b.id = 2; b.asset = noise; b.length = noise->length();
+            p.edit().tracks[0].clips = { a };
+            p.edit().tracks[1].clips = { b };
+            auto& tr = p.getSession().tracks;
+            std::vector<float> g;
+            juce::String err;
+            const bool ok = fc::toneCurve (p.getSession(), formats, sr, tr[1].id, tr[0].id, g, err);
+            auto at = [&g] (float hz) { return g[(size_t) juce::roundToInt (30.0 * std::log (hz / 20.0) / std::log (1000.0))]; };
+            const float step = ok ? at (10000.0f) - at (500.0f) : 0.0f;
+            expect (ok && step < -7.5f && step > -10.5f && std::abs (at (500.0f)) < 1.0f,
+                    "timbro: la curva copiata toglie i 9 dB di acuti che mancano all'altra traccia (" + juce::String (step, 1) + " dB) " + err);
+            p.edit().tracks[1].clips.clear();
+            err.clear();
+            expect (! fc::toneCurve (p.getSession(), formats, sr, tr[1].id, tr[0].id, g, err) && err.isNotEmpty(), "timbro: una traccia vuota lo dice invece di inventare una curva");
+        }
+
         // preset di tutti gli effetti: ognuno ne ha, con valori nei limiti e un'uscita finita
         {
             juce::StringArray bad;
@@ -6518,7 +6613,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.75.0"; }
+    const juce::String getApplicationVersion() override { return "2.76.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

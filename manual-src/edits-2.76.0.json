@@ -1,0 +1,14 @@
+{
+ "it": [
+  [
+   "<p><b>Clona riverbero.</b>",
+   "<p><b>Equalizzazione come l’originale (stesso microfono).</b> Il tasto <b>=ORIG</b> copia anche il timbro. Sulla traccia da correggere scegli <b>Equalizzazione come l’originale</b> (la traccia Guida) oppure <b>Equalizzazione come la traccia…</b>. Il programma confronta il parlato delle due tracce e aggiunge un <b>Equalizzatore a curva</b>; il volume non cambia. Con <b>Intensità</b> (0–150%) la correzione si attenua o si rinforza; <b>Togli l’equalizzazione copiata</b> la rimuove.</p><ul><li>Servono alcuni secondi di parlato per traccia. Se l’originale contiene musica o effetti, prima separa i dialoghi.</li><li>Copia il colore del suono, non il rumore di fondo né la distanza dal microfono: per la stanza c’è <b>Clona riverbero</b>.</li></ul><p><b>Tracce mono.</b> Gli effetti integrati lasciano mono una traccia i cui spezzoni sono tutti mono (anche in freeze e sugli spezzoni) e stereo una traccia stereo. Ritorni FX, gruppi e master restano stereo.</p><p><b>Clona riverbero.</b>"
+  ]
+ ],
+ "en": [
+  [
+   "<p><b>Clone reverb.</b>",
+   "<p><b>Match the original EQ (same microphone).</b> The <b>=ORIG</b> button also copies the tone. On the track to correct choose <b>Match the original EQ</b> (the Guide track) or <b>Match the EQ of track…</b>. The program compares the speech of the two tracks and adds a <b>curve EQ</b>; the level does not change. <b>Amount</b> (0–150%) makes the correction lighter or stronger; <b>Remove the copied EQ</b> takes it away.</p><ul><li>Each track needs a few seconds of speech. If the original contains music or effects, separate the dialogue first.</li><li>It copies the colour of the sound, not the background noise or the distance from the microphone: for the room use <b>Clone reverb</b>.</li></ul><p><b>Mono tracks.</b> Built-in effects keep a track mono when all its clips are mono (also when frozen and on clips), and stereo when it is stereo. FX returns, groups and master stay stereo.</p><p><b>Clone reverb.</b>"
+  ]
+ ]
+}

@@ -224,8 +224,8 @@ void FxGraph::addHandles()
             {
                 const char* id = BuiltinFx::bandId (i);
                 auto& h = add (Handle::Dot, nullptr, id, juce::String (juce::roundToInt (BuiltinFx::bandHz (i))) + " Hz");
-                h.pos = [this, i, id] { return juce::Point<float> (xOfHz (BuiltinFx::bandHz (i)), topY (value (id), -21.0f, 21.0f)); };
-                h.yValue = [this] (float y) { const float v = topValue (y, -21.0f, 21.0f); return std::abs (v) < 0.5f ? 0.0f : v; };
+                h.pos = [this, i] { return juce::Point<float> (xOfHz (BuiltinFx::bandHz (i)), topY (fx.curveDbAt (BuiltinFx::bandHz (i)), -21.0f, 21.0f)); };
+                h.yValue = [this] (float y) { const float v = topValue (y, -21.0f, 21.0f) / juce::jmax (0.05f, value ("amount") * 0.01f); return std::abs (v) < 0.5f ? 0.0f : v; };
             }
             break;
         default: break;

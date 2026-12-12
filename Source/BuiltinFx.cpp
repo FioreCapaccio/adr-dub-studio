@@ -122,6 +122,7 @@ BuiltinFx::BuiltinFx (Kind k)
             for (int i = 0; i < numBands; ++i)                                                     // 0 .. 30
                 addFloat (bandId (i), juce::String (juce::roundToInt (bandHz (i))) + " Hz", -18.0f, 18.0f, 0.0f, " dB");
             addFloat ("out", TRANS ("Uscita"), -12.0f, 12.0f, 0.0f, " dB");                        // 31
+            addFloat ("amount", TRANS ("Intensita'"), 0.0f, 150.0f, 100.0f, " %");                 // 32: quanto della curva si applica
             curveStft = std::make_unique<Stft>();
             break;
         case CloneReverb:
@@ -171,7 +172,7 @@ float BuiltinFx::curveDbAt (float hz) const noexcept
 {
     const float at = juce::jlimit (0.0f, (float) (numBands - 1), std::log (juce::jmax (1.0f, hz) / 20.0f) / std::log (1000.0f) * (float) (numBands - 1));
     const int i = juce::jmin (numBands - 2, (int) at);
-    return get (i) + (get (i + 1) - get (i)) * (at - (float) i);
+    return (get (i) + (get (i + 1) - get (i)) * (at - (float) i)) * get (numBands + 1) * 0.01f;
 }
 
 //==============================================================================
@@ -305,7 +306,7 @@ std::vector<BuiltinFx::Group> BuiltinFx::layout (Kind k)
                                   { TRANS ("Uscita"), { { "makeup", TRANS ("Recupero") } }, -1 } };
         case Denoise:   return { { TRANS ("Riduzione"), { { "red", TRANS ("Riduzione") }, { "sens", TRANS ("Sensibilita'") } }, 0 },
                                  { TRANS ("Tempi"), { { "smooth", TRANS ("Morbidezza") } }, -1 } };
-        case CurveEq:   return { { TRANS ("Uscita"), { { "out", TRANS ("Livello") } }, -1 } };
+        case CurveEq:   return { { TRANS ("Curva"), { { "amount", TRANS ("Intensita'") } }, -1 }, { TRANS ("Uscita"), { { "out", TRANS ("Livello") } }, -1 } };
         case CloneReverb: return { { TRANS ("Riverbero copiato"), { { "amount", TRANS ("Quantita'") }, { "length", TRANS ("Durata") }, { "pre", TRANS ("Pre-ritardo") } }, -1 } };
         default:        return {};
     }
@@ -524,6 +525,7 @@ void BuiltinFx::getStateInformation (juce::MemoryBlock& dest)
     juce::XmlElement x ("fx");
     for (auto* p : params) x.setAttribute (p->getParameterID(), (double) p->getValue());
     if (reducer != nullptr) x.setAttribute ("noiseProfile", reducer->save());
+    if (eqFrom.isNotEmpty()) x.setAttribute ("eqFrom", eqFrom);
     if (convolution != nullptr) { x.setAttribute ("reverbProfile", cloned.save()); x.setAttribute ("reverbFrom", clonedName); }
     copyXmlToBinary (x, dest);
 }
@@ -533,6 +535,7 @@ void BuiltinFx::setStateInformation (const void* data, int size)
     if (auto x = getXmlFromBinary (data, size))
     {
         if (reducer != nullptr) reducer->load (x->getStringAttribute ("noiseProfile"));
+        eqFrom = x->getStringAttribute ("eqFrom");
         for (auto* p : params)
             if (x->hasAttribute (p->getParameterID()))
                 p->setValueNotifyingHost ((float) x->getDoubleAttribute (p->getParameterID()));
@@ -678,6 +681,7 @@ void BuiltinFx::process (juce::AudioBuffer<float>& b)
         case CloneReverb: doCloneReverb (b); break;
         default: break;
     }
+    if (mono) b.copyFrom (1, 0, b, 0, 0, b.getNumSamples());
 }
 
 //==============================================================================
@@ -870,7 +874,7 @@ void BuiltinFx::doDelay (juce::AudioBuffer<float>& b)
     const int n = (int) ring[0].size();
     const float target = juce::jlimit (1.0f, (float) (n - 2), get (0) * 0.001f * (float) rate);
     const float fb = get (1) * 0.01f, mix = get (2) * 0.01f;
-    const bool ping = getBool (3);
+    const bool ping = getBool (3) && ! mono;   // su una traccia mono il ping-pong perderebbe un'eco su due
     const float damp = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 6000.0f / (float) rate);   // passa-basso nel feedback
     if (delayNow < 0.0f) delayNow = target;
     float* L = b.getWritePointer (0);

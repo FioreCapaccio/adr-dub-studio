@@ -1,8 +1,9 @@
 #include "AudioEngine.h"
+#include "BuiltinFx.h"
 
 namespace fc
 {
-void runInserts (const TrackLive& live, juce::AudioBuffer<float>& buf, int n, juce::MidiBuffer& midi)
+void runInserts (const TrackLive& live, juce::AudioBuffer<float>& buf, int n, juce::MidiBuffer& midi, bool mono)
 {
     auto chain = live.tryGetChain();
     if (chain == nullptr) return;
@@ -11,6 +12,7 @@ void runInserts (const TrackLive& live, juce::AudioBuffer<float>& buf, int n, ju
         if (! slot->ready.load() || slot->bypass.load() || slot->plugin == nullptr) continue;
         juce::AudioBuffer<float> view (buf.getArrayOfWritePointers(), 2, n);
         midi.clear();
+        BuiltinFx::setMono (*slot->plugin, mono);
         slot->plugin->processBlock (view, midi);
     }
 }
@@ -206,7 +208,16 @@ void Mixer::render (const Session& s, int64_t pos, juce::AudioBuffer<float>& out
             }
             if (audible && ! frozen) live.eq.process (scratch.getWritePointer (0), scratch.getWritePointer (1), chunk, s.sampleRate);   // EQ, compressore, poi plug-in
             if (audible && ! frozen) live.comp.process (scratch.getWritePointer (0), scratch.getWritePointer (1), chunk, s.sampleRate);
-            if (audible && ! frozen) runInserts (live, scratch, chunk, midi);   // plug-in pre-fader
+            if (audible && ! frozen)   // plug-in pre-fader
+            {
+                bool mono = t.isMono();
+                if (monIn != nullptr && live.armed.load() && live.monitor.load())
+                {
+                    const auto pick = decodeInput (live.inputMode.load(), monDefault, monNumIn);
+                    if (pick.b >= 0 && pick.b != pick.a) mono = false;   // ascolto di una coppia stereo
+                }
+                runInserts (live, scratch, chunk, midi, mono);
+            }
 
             // compensazione di latenza: ritarda la traccia fino alla latenza della piu' lenta
             const int manual = (int) (live.delayMs.load() * 0.001 * s.sampleRate);   // Track Delay
