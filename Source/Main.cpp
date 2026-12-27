@@ -5598,6 +5598,20 @@ private:
             expect (flat.isEmpty(), "preset: ognuno cambia la voce e suonano diversi tra loro (" + flat.joinIntoString ("; ") + ")");
         }
 
+        // ogni effetto integrato ha un identificativo, un nome, una sigla e un colore, e l'host lo ritrova dalla descrizione (un elenco corto mandava in crash l'app)
+        {
+            juce::StringArray bad, seen;
+            for (int k = 0; k < FX::numKinds; ++k)
+            {
+                const auto d = FX::describe ((FX::Kind) k);
+                const auto id = d.fileOrIdentifier.fromFirstOccurrenceOf ("builtin:", false, false);
+                if (id.isEmpty() || seen.contains (id) || FX::kindName ((FX::Kind) k).isEmpty() || FX::kindBadge ((FX::Kind) k).isEmpty() || FX::layout ((FX::Kind) k).empty()) bad.add (juce::String (k));
+                seen.add (id);
+                if (auto made = FX::create (d); made == nullptr || made->getKind() != (FX::Kind) k) bad.add ("ritrova " + juce::String (k));
+            }
+            expect (bad.isEmpty(), "effetti integrati: ognuno ha id, nome, sigla e si ritrova dalla descrizione (" + bad.joinIntoString (", ") + ")");
+        }
+
         // fondo esterno: da solo si sente senza clippare, ogni elemento aggiunge qualcosa, riparte uguale a ogni reset
         {
             const std::vector<float> quiet ((size_t) (12 * 48000), 0.0f);   // 12 s: servono onde e auto
@@ -6666,7 +6680,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.80.0"; }
+    const juce::String getApplicationVersion() override { return "2.81.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

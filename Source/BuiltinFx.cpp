@@ -6,7 +6,7 @@ namespace fc
 {
 namespace
 {
-const char* const kIds[BuiltinFx::numKinds] = { "filter", "deesser", "gate", "multiband", "reverb", "delay", "saturator", "chorus", "pitch", "scene", "comp", "denoise", "curveeq", "clonereverb" };
+const char* const kIds[BuiltinFx::numKinds] = { "filter", "deesser", "gate", "multiband", "reverb", "delay", "saturator", "chorus", "pitch", "scene", "comp", "denoise", "curveeq", "clonereverb", "outdoor" };
 
 juce::String u8 (const char* s) { return juce::String (juce::CharPointer_UTF8 (s)); }
 

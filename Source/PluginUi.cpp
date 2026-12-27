@@ -9,7 +9,7 @@ namespace
 {
 juce::Colour kindColour (BuiltinFx::Kind k)
 {
-    static const int idx[BuiltinFx::numKinds] = { 4, 1, 3, 5, 6, 2, 0, 7, 6, 1, 3, 4, 2, 6 };   // dalla palette delle tracce
+    static const int idx[BuiltinFx::numKinds] = { 4, 1, 3, 5, 6, 2, 0, 7, 6, 1, 3, 4, 2, 6, 0 };   // dalla palette delle tracce
     return trackPalette[idx[k]];
 }
 
