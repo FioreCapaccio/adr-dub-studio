@@ -125,6 +125,14 @@ BuiltinFx::BuiltinFx (Kind k)
             addFloat ("amount", TRANS ("Intensita'"), 0.0f, 150.0f, 100.0f, " %");                 // 32: quanto della curva si applica
             curveStft = std::make_unique<Stft>();
             break;
+        case Outdoor:
+            addFloat ("level", TRANS ("Livello"), -48.0f, 0.0f, -26.0f, " dB");                    // 0
+            addFloat ("wind", TRANS ("Vento"), 0.0f, 100.0f, 30.0f, " %");                         // 1
+            addFloat ("birds", TRANS ("Uccelli"), 0.0f, 100.0f, 40.0f, " %");                      // 2
+            addFloat ("crickets", TRANS ("Grilli"), 0.0f, 100.0f, 0.0f, " %");                     // 3
+            addFloat ("waves", TRANS ("Onde"), 0.0f, 100.0f, 0.0f, " %");                          // 4
+            addFloat ("traffic", TRANS ("Traffico"), 0.0f, 100.0f, 0.0f, " %");                    // 5
+            break;
         case CloneReverb:
             addFloat ("amount", TRANS ("Quantita'"), -18.0f, 12.0f, 0.0f, " dB");                  // 0: rispetto a quella copiata
             addFloat ("length", TRANS ("Durata"), 50.0f, 200.0f, 100.0f, " %");                    // 1
@@ -194,6 +202,7 @@ juce::String BuiltinFx::kindName (Kind k)
         case Denoise:   return TRANS ("Riduzione rumore");
         case CurveEq:   return TRANS ("EQ a curva libera");
         case CloneReverb: return TRANS ("Clona riverbero");
+        case Outdoor:   return TRANS ("Fondo esterno");
         default:        return {};
     }
 }
@@ -215,6 +224,7 @@ juce::String BuiltinFx::kindHelp (Kind k)
         case Compressor: return TRANS ("Riduce i picchi sopra la soglia: voce piu' uniforme e presente.");
         case Denoise:   return TRANS ("Impara il rumore di fondo da un tratto senza voce, poi lo toglie.");
         case CurveEq:   return TRANS ("Disegna col mouse l'equalizzazione sopra lo spettro della voce.");
+        case Outdoor:   return TRANS ("Fondo di esterni (vento, uccelli, grilli, onde, traffico), anche tra le battute: su una traccia vuota.");
         case CloneReverb: return TRANS ("Rifa' il riverbero di uno spezzone: prima clic destro su quello, Copia il riverbero.");
         default:        return {};
     }
@@ -263,14 +273,15 @@ juce::String BuiltinFx::kindCategory (Kind k)
         case Compressor: return TRANS ("Dinamica");
         case Denoise:   return TRANS ("Restauro");
         case CurveEq:   return TRANS ("Filtro");
-        case CloneReverb: return TRANS ("Spazio");
+        case CloneReverb:
+        case Outdoor:   return TRANS ("Spazio");
         default:        return {};
     }
 }
 
 juce::String BuiltinFx::kindBadge (Kind k)
 {
-    static const char* const b[numKinds] = { "HP", "DS", "GT", "MB", "RV", "DL", "ST", "CH", "PT", "AM", "CP", "NR", "EQ", "CR" };
+    static const char* const b[numKinds] = { "HP", "DS", "GT", "MB", "RV", "DL", "ST", "CH", "PT", "AM", "CP", "NR", "EQ", "CR", "FE" };
     return b[k];
 }
 
@@ -307,6 +318,8 @@ std::vector<BuiltinFx::Group> BuiltinFx::layout (Kind k)
         case Denoise:   return { { TRANS ("Riduzione"), { { "red", TRANS ("Riduzione") }, { "sens", TRANS ("Sensibilita'") } }, 0 },
                                  { TRANS ("Tempi"), { { "smooth", TRANS ("Morbidezza") } }, -1 } };
         case CurveEq:   return { { TRANS ("Curva"), { { "amount", TRANS ("Intensita'") } }, -1 }, { TRANS ("Uscita"), { { "out", TRANS ("Livello") } }, -1 } };
+        case Outdoor:   return { { TRANS ("Elementi"), { { "wind", TRANS ("Vento") }, { "birds", TRANS ("Uccelli") }, { "crickets", TRANS ("Grilli") }, { "waves", TRANS ("Onde") }, { "traffic", TRANS ("Traffico") } }, -1 },
+                                 { TRANS ("Uscita"), { { "level", TRANS ("Livello") } }, -1 } };
         case CloneReverb: return { { TRANS ("Riverbero copiato"), { { "amount", TRANS ("Quantita'") }, { "length", TRANS ("Durata") }, { "pre", TRANS ("Pre-ritardo") } }, -1 } };
         default:        return {};
     }
@@ -462,6 +475,16 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
                  m (TRANS ("Meno rimbombo"),    250.0f, 3000.0f, 15.0f, 200.0f, 0.0f, { -46.0f, 6.0f, -2.0f }, { -24.0f, 1.0f, 0.0f }, { -24.0f, 1.0f, 0.0f }),
                  m (TRANS ("Meno asprezza"),    200.0f, 4000.0f,  2.0f,  80.0f, 0.0f, { -24.0f, 1.0f,  0.0f }, { -24.0f, 1.0f, 0.0f }, { -58.0f, 6.0f, 0.0f }),
                  m (TRANS ("Mix finale TV"),    150.0f, 4000.0f, 20.0f, 250.0f, 3.0f, { -38.0f, 3.0f,  1.0f }, { -36.0f, 2.5f, 0.0f }, { -50.0f, 2.5f, 1.0f }) };
+    }
+    if (k == Outdoor)
+    {
+        auto o = [] (juce::String name, float wind, float birds, float crickets, float waves, float traffic, float level)
+        {
+            return Preset { std::move (name), { { "wind", wind }, { "birds", birds }, { "crickets", crickets }, { "waves", waves }, { "traffic", traffic }, { "level", level } } };
+        };
+        return { o (TRANS ("Campagna"), 25, 55, 0, 0, 0, -26), o (TRANS ("Bosco"), 35, 70, 0, 0, 0, -27), o (TRANS ("Notte d'estate"), 10, 0, 80, 0, 0, -28),
+                 o (TRANS ("Spiaggia"), 30, 10, 0, 85, 0, -25), o (TRANS ("Montagna ventosa"), 80, 5, 0, 0, 0, -25),
+                 o (TRANS ("Strada lontana"), 15, 10, 0, 0, 70, -26), o (TRANS ("Parco in citta'"), 15, 45, 0, 0, 35, -26) };
     }
     if (k == Delay)
     {
@@ -645,6 +668,7 @@ void BuiltinFx::reset()
     noiseGate = compGr = 0.0f;
     noiseLp = {};
     noise.setSeed (1);
+    amb = {};
     if (reducer != nullptr) reducer->reset();
     if (curveStft != nullptr) curveStft->reset();
     sliceFill = 0;
@@ -700,6 +724,7 @@ void BuiltinFx::process (juce::AudioBuffer<float>& b)
         case Denoise:   doDenoise (b); break;
         case CurveEq:   doCurveEq (b); break;
         case CloneReverb: doCloneReverb (b); break;
+        case Outdoor:   doOutdoor (b); break;
         default: break;
     }
     if (mono) b.copyFrom (1, 0, b, 0, 0, b.getNumSamples());
@@ -1082,4 +1107,90 @@ void BuiltinFx::doCloneReverb (juce::AudioBuffer<float>& b)
         for (int c = 0; c < 2; ++c) b.addFrom (c, at, wetBuffer, c, 0, n, gain);
     }
 }
+
+//==============================================================================
+// Fondo esterno: ogni elemento e' sintetizzato campione per campione e sommato al segnale in ingresso.
+void BuiltinFx::doOutdoor (juce::AudioBuffer<float>& b)
+{
+    const float outG = dbToGain (get (0)), wind = get (1) * 0.01f, birds = get (2) * 0.01f, crick = get (3) * 0.01f, waves = get (4) * 0.01f, traffic = get (5) * 0.01f;
+    const float sr = (float) rate, twoPi = juce::MathConstants<float>::twoPi;
+    auto pole = [sr, twoPi] (float hz) { return 1.0f - std::exp (-twoPi * hz / sr); };
+    auto rnd = [this] { return noise.nextFloat(); };   // 0..1
+    auto& o = amb;
+    float* d[2] = { b.getWritePointer (0), b.getWritePointer (1) };
+    const float kGust = pole (0.3f), kRumble = pole (0.15f), kLo = pole (180.0f), kMid = pole (900.0f), kBand = pole (250.0f), kSea = pole (1200.0f), kFoam = pole (3000.0f);
+    for (int i = 0; i < b.getNumSamples(); ++i)
+    {
+        // vento: rumore passa-basso la cui apertura segue le raffiche
+        if (--o.gustLeft <= 0) { o.gustTarget = 0.15f + 0.85f * rnd(); o.gustLeft = (int) ((1.5f + 3.0f * rnd()) * sr); }
+        o.gust += (o.gustTarget - o.gust) * kGust;
+        const float kWind = pole (120.0f + 700.0f * o.gust), windG = wind * (0.15f + 0.85f * o.gust) * 6.0f;
+        // onde: la spinta sale e scende in 7-11 secondi
+        o.wavePh += 1.0 / (o.wavePeriod * sr);
+        if (o.wavePh >= 1.0) { o.wavePh -= 1.0; o.wavePeriod = 7.0 + 4.0 * rnd(); }
+        const float swell = std::pow (0.5f + 0.5f * std::sin (twoPi * (float) o.wavePh), 2.2f);
+        const float kSwell = pole (300.0f + 1500.0f * swell);
+        // traffico: brontolio continuo e ogni tanto un'auto che passa (rumore a banda media che sale e scende)
+        if (--o.rumbleLeft <= 0) { o.rumbleTarget = 0.4f + 0.6f * rnd(); o.rumbleLeft = (int) ((2.0f + 4.0f * rnd()) * sr); }
+        o.rumble += (o.rumbleTarget - o.rumble) * kRumble;
+        float car = 0.0f;
+        if (o.carLeft > 0) { car = std::pow (std::sin (juce::MathConstants<float>::pi * (1.0f - (float) o.carLeft / (float) o.carLen)), 2.0f); --o.carLeft; }
+        else if (traffic > 0.02f && --o.carWait <= 0) { o.carLen = (int) ((3.0f + 3.0f * rnd()) * sr); o.carLeft = o.carLen; o.carPan = rnd(); o.carWait = (int) ((6.0f + 10.0f * rnd()) / (0.3f + traffic) * sr); }
+
+        float mix[2] = { 0.0f, 0.0f };
+        for (int c = 0; c < 2; ++c)
+        {
+            const size_t k = (size_t) c;
+            const float w = rnd() * 2.0f - 1.0f;
+            o.w1[k] += (w - o.w1[k]) * kWind; o.w2[k] += (o.w1[k] - o.w2[k]) * kWind;
+            float v = o.w2[k] * windG;
+            const float s = rnd() * 2.0f - 1.0f;
+            o.sea[k] += (s - o.sea[k]) * kSwell; o.foam[k] += (s - o.foam[k]) * kFoam;
+            v += waves * (o.sea[k] * 3.0f * swell + (s - o.foam[k]) * 0.25f * swell * swell * swell);
+            const float t = rnd() * 2.0f - 1.0f;
+            o.t1[k] += (t - o.t1[k]) * kLo; o.t2[k] += (o.t1[k] - o.t2[k]) * kLo;
+            o.c1[k] += (t - o.c1[k]) * kMid; o.c2[k] += (t - o.c2[k]) * kBand;
+            v += traffic * (o.t2[k] * 5.0f * o.rumble + (o.c1[k] - o.c2[k]) * 1.8f * car * (c == 0 ? 1.0f - o.carPan : o.carPan) * 2.0f);
+            mix[c] = v;
+        }
+        // uccelli: frasi di 2-5 trilli, ognuno uno scivolo di frequenza con inviluppo morbido
+        for (auto& bd : o.birds)
+        {
+            float out = 0.0f;
+            if (bd.chirpLeft > 0)
+            {
+                const float t = 1.0f - (float) bd.chirpLeft / (float) bd.chirpLen, f = bd.f0 + (bd.f1 - bd.f0) * t, e = std::sin (juce::MathConstants<float>::pi * t);
+                bd.ph += twoPi * f / sr;
+                out = (std::sin ((float) bd.ph) + 0.3f * std::sin (2.0f * (float) bd.ph)) * e * e * bd.amp;
+                if (--bd.chirpLeft == 0) { --bd.phraseLeft; bd.gapLeft = (int) ((0.06f + 0.1f * rnd()) * sr); bd.f0 *= 0.9f + 0.2f * rnd(); }
+            }
+            else if (bd.gapLeft > 0) --bd.gapLeft;
+            else if (bd.phraseLeft > 0)
+            {
+                bd.chirpLen = (int) ((0.05f + 0.07f * rnd()) * sr); bd.chirpLeft = bd.chirpLen;
+                bd.f1 = bd.f0 * (0.7f + 0.7f * rnd());
+            }
+            else if (birds > 0.02f && --bd.wait <= 0)
+            {
+                bd.phraseLeft = 2 + (int) (rnd() * 4.0f); bd.f0 = 2200.0f + 2800.0f * rnd(); bd.pan = rnd(); bd.amp = 0.25f + 0.5f * rnd();
+                bd.wait = (int) ((3.0f + 8.0f * rnd()) / (0.2f + 1.8f * birds) * sr);
+            }
+            mix[0] += out * birds * (1.0f - bd.pan) * 0.5f; mix[1] += out * birds * bd.pan * 0.5f;
+        }
+        // grilli: due voci, una portante a ~4,5 kHz a impulsi rapidi raggruppati
+        for (size_t v = 0; v < 2 && crick > 0.0f; ++v)
+        {
+            o.cricketPh[v] += (double) (twoPi * (v == 0 ? 4300.0f : 4750.0f) / sr);
+            o.cricketPulse[v] += (v == 0 ? 36.0 : 31.0) / (double) sr;
+            o.cricketGroup[v] += (v == 0 ? 2.6 : 3.1) / (double) sr;
+            const double pf = o.cricketPulse[v] - std::floor (o.cricketPulse[v]), gf = o.cricketGroup[v] - std::floor (o.cricketGroup[v]);
+            const float pulse = pf < 0.5 ? (float) std::sin (pf * 2.0 * juce::MathConstants<double>::pi) : 0.0f, group = gf < 0.55 ? 1.0f : 0.0f;
+            const float x = (float) std::sin (o.cricketPh[v]) * pulse * group * crick * 0.12f;
+            mix[0] += x * (v == 0 ? 0.8f : 0.3f); mix[1] += x * (v == 0 ? 0.3f : 0.8f);
+        }
+        d[0][i] += mix[0] * outG;
+        d[1][i] += mix[1] * outG;
+    }
+}
+
 } // namespace fc

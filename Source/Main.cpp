@@ -5559,7 +5559,7 @@ private:
             juce::StringArray flat;
             for (int k = 0; k < FX::numKinds; ++k)
             {
-                if (k == FX::Denoise || k == FX::CloneReverb || k == FX::DeEsser || k == FX::Gate) continue;   // i primi due vogliono un profilo, gli altri agiscono solo su sibilanti e silenzi: provati sotto
+                if (k == FX::Denoise || k == FX::CloneReverb || k == FX::DeEsser || k == FX::Gate || k == FX::Outdoor) continue;   // i primi due vogliono un profilo, gli altri agiscono solo su sibilanti e silenzi: provati sotto
                 const auto list = FX::presets ((FX::Kind) k);
                 std::vector<std::vector<float>> outs;
                 for (auto& pr : list) outs.push_back (render ((FX::Kind) k, pr));
@@ -5587,6 +5587,42 @@ private:
                     if (drop < minDb) flat.add (FX::kindName (k) + ": " + pr.name + " riduce solo " + juce::String (drop, 1) + " dB");
                 }
             expect (flat.isEmpty(), "preset: ognuno cambia la voce e suonano diversi tra loro (" + flat.joinIntoString ("; ") + ")");
+        }
+
+        // fondo esterno: da solo si sente senza clippare, ogni elemento aggiunge qualcosa, riparte uguale a ogni reset
+        {
+            const std::vector<float> quiet ((size_t) (12 * 48000), 0.0f);   // 12 s: servono onde e auto
+            auto rmsDb = [] (const juce::AudioBuffer<float>& b)
+            {
+                double e = 0.0;
+                for (int c = 0; c < 2; ++c) for (int i = 0; i < b.getNumSamples(); ++i) e += (double) b.getSample (c, i) * b.getSample (c, i);
+                return 10.0 * std::log10 (e / (2.0 * b.getNumSamples()) + 1.0e-12);
+            };
+            juce::StringArray off;
+            juce::AudioBuffer<float> o, again;
+            for (auto& pr : FX::presets (FX::Outdoor))
+            {
+                auto fx = make (FX::Outdoor, {});
+                for (auto& v : pr.values) if (auto* p = fx->param (v.first)) p->setValueNotifyingHost (p->convertTo0to1 (v.second));
+                run (*fx, quiet, o);
+                const double db = rmsDb (o);
+                if (db < -58.0 || db > -26.0 || o.getMagnitude (0, o.getNumSamples()) > 0.5f) off.add (pr.name + " " + juce::String (db, 1) + " dB");
+            }
+            for (const char* id : { "wind", "birds", "crickets", "waves", "traffic" })
+            {
+                auto fx = make (FX::Outdoor, { { "wind", 0.0f }, { "birds", 0.0f }, { "crickets", 0.0f }, { "waves", 0.0f }, { "traffic", 0.0f } });
+                run (*fx, quiet, o);
+                if (rmsDb (o) > -100.0) off.add ("tutto a zero non e' muto");
+                if (auto* p = fx->param (id)) p->setValueNotifyingHost (1.0f);
+                fx->reset();
+                run (*fx, quiet, o);
+                const double db = rmsDb (o);
+                if (db < -62.0 || db > -20.0) off.add (juce::String (id) + " " + juce::String (db, 1) + " dB");
+                fx->reset();
+                run (*fx, quiet, again);
+                if (! std::equal (o.getReadPointer (0), o.getReadPointer (0) + o.getNumSamples(), again.getReadPointer (0))) off.add (juce::String (id) + " non riparte uguale");
+            }
+            expect (off.isEmpty(), "fondo esterno: livelli sensati e ripetibili (" + off.joinIntoString (", ") + ")");
         }
 
         // traccia mono: nessun effetto interno apre la stereofonia; una traccia stereo resta stereo
@@ -6087,7 +6123,7 @@ private:
                     if (auto os = file.createOutputStream()) png.writeImageToStream (ed.createComponentSnapshot (ed.getLocalBounds(), true, 1.5f), *os);
                 }
                 auto values = [&] { std::vector<float> v; for (auto* pr : fx->getParameters()) v.push_back (pr->getValue()); return v; };
-                if (graph.numHandles() == 0) stuck.add (FX::kindName ((FX::Kind) k));
+                if (graph.numHandles() == 0 && (FX::Kind) k != FX::Outdoor) stuck.add (FX::kindName ((FX::Kind) k));
                 for (int h = 0; h < graph.numHandles(); ++h)
                 {
                     const auto before = values();
@@ -6621,7 +6657,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.78.0"; }
+    const juce::String getApplicationVersion() override { return "2.79.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

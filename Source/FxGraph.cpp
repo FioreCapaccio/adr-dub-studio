@@ -29,12 +29,12 @@ bool FxGraph::usesSpectrum() const
     return k == BuiltinFx::Filter || k == BuiltinFx::DeEsser || k == BuiltinFx::Multiband || k == BuiltinFx::Scene || k == BuiltinFx::CurveEq;
 }
 
-int FxGraph::preferredHeight() const { return fx.getKind() == BuiltinFx::Gate ? 250 : fx.getKind() == BuiltinFx::Compressor ? 280 : fx.getKind() == BuiltinFx::CurveEq ? 360 : 300; }
+int FxGraph::preferredHeight() const { return fx.getKind() == BuiltinFx::Gate || fx.getKind() == BuiltinFx::Outdoor ? 250 : fx.getKind() == BuiltinFx::Compressor ? 280 : fx.getKind() == BuiltinFx::CurveEq ? 360 : 300; }
 
 void FxGraph::resized()
 {
     auto r = getLocalBounds().toFloat().reduced (10.0f);
-    if (fx.getKind() == BuiltinFx::Gate) { top = {}; wave = r; return; }
+    if (fx.getKind() == BuiltinFx::Gate || fx.getKind() == BuiltinFx::Outdoor) { top = {}; wave = r; return; }
     if (fx.getKind() == BuiltinFx::Compressor)   // forma d'onda a sinistra, curva ingresso/uscita quadrata a destra
     {
         top = r.removeFromRight (r.getHeight());

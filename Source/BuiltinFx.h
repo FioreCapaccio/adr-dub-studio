@@ -14,7 +14,7 @@ namespace fc
 class BuiltinFx : public juce::AudioProcessor
 {
 public:
-    enum Kind { Filter, DeEsser, Gate, Multiband, Reverb, Delay, Saturator, Chorus, Pitch, Scene, Compressor, Denoise, CurveEq, CloneReverb, numKinds };
+    enum Kind { Filter, DeEsser, Gate, Multiband, Reverb, Delay, Saturator, Chorus, Pitch, Scene, Compressor, Denoise, CurveEq, CloneReverb, Outdoor, numKinds };
     static constexpr const char* formatName = "ADR Built-in";
 
     explicit BuiltinFx (Kind);
@@ -127,6 +127,7 @@ private:
     void doScene (juce::AudioBuffer<float>&);
     void doCompressor (juce::AudioBuffer<float>&);
     void doDenoise (juce::AudioBuffer<float>&);
+    void doOutdoor (juce::AudioBuffer<float>&);
     void doCurveEq (juce::AudioBuffer<float>&);
     void doCloneReverb (juce::AudioBuffer<float>&);
 
@@ -177,6 +178,17 @@ private:
     juce::String clonedName, builtKey;
     std::atomic<bool> hasImpulse { false };
     bool mono = false;
+    // fondo esterno: tutto generato (vento, uccelli, grilli, onde, traffico); riparte uguale a ogni reset
+    struct Ambience
+    {
+        struct Bird { int phraseLeft = 0, chirpLeft = 0, chirpLen = 1, gapLeft = 0, wait = 1; double ph = 0.0; float f0 = 0, f1 = 0, pan = 0.5f, amp = 0; };
+        std::array<Bird, 2> birds;
+        std::array<float, 2> w1 {}, w2 {}, t1 {}, t2 {}, c1 {}, c2 {}, sea {}, foam {};   // filtri a un polo per canale
+        float gust = 0.3f, gustTarget = 0.3f, rumble = 0.5f, rumbleTarget = 0.5f;
+        int gustLeft = 0, rumbleLeft = 0, carLeft = 0, carLen = 1, carWait = 1;
+        float carPan = 0.5f;
+        double wavePh = 0.0, wavePeriod = 9.0, cricketPh[2] {}, cricketPulse[2] {}, cricketGroup[2] {};
+    } amb;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BuiltinFx)
 };

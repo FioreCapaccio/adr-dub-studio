@@ -381,7 +381,7 @@ struct Track
     std::vector<Clip> clips;
     std::vector<AutoPoint> volAuto, panAuto, sendAAuto, sendBAuto;   // curve di automazione (ordinate per posizione)
     /** Nessuno spezzone stereo: i plug-in interni lasciano la traccia mono. */
-    bool isMono() const noexcept { for (auto& c : clips) if (c.asset != nullptr && c.asset->numChannels() > 1) return false; return true; }
+    bool isMono() const noexcept { if (clips.empty()) return false; for (auto& c : clips) if (c.asset != nullptr && c.asset->numChannels() > 1) return false; return true; }
 
     std::vector<AutoPoint>& lane (int p) noexcept { return p == AutoPan ? panAuto : (p == AutoSendA ? sendAAuto : (p == AutoSendB ? sendBAuto : volAuto)); }
     const std::vector<AutoPoint>& lane (int p) const noexcept { return p == AutoPan ? panAuto : (p == AutoSendA ? sendAAuto : (p == AutoSendB ? sendBAuto : volAuto)); }
