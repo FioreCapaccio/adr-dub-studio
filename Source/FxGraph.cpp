@@ -118,10 +118,10 @@ void FxGraph::addHandles()
         }
         case BuiltinFx::Reverb:
         {
-            auto& a = add (Handle::Dot, "size", "mix", TRANS ("Dimensione") + " / Mix");
-            a.pos = [this] { return juce::Point<float> (top.getX() + top.getWidth() * (0.15f + 0.8f * value ("size")),
+            auto& a = add (Handle::Dot, "decay", "mix", TRANS ("Durata") + " / Mix");
+            a.pos = [this] { return juce::Point<float> (top.getX() + top.getWidth() * (0.15f + 0.8f * value ("decay") / 10.0f),
                                                         reverbBase() - (reverbBase() - top.getY()) * (0.25f + 0.7f * value ("mix") * 0.01f)); };
-            a.xValue = [this] (float x) { return ((x - top.getX()) / top.getWidth() - 0.15f) / 0.8f; };
+            a.xValue = [this] (float x) { return ((x - top.getX()) / top.getWidth() - 0.15f) / 0.8f * 10.0f; };
             a.yValue = [this] (float y) { return ((reverbBase() - y) / (reverbBase() - top.getY()) - 0.25f) / 0.7f * 100.0f; };
             auto& d = add (Handle::Dot, "damp", nullptr, TRANS ("Smorzamento"));
             d.pos = [this] { return juce::Point<float> (top.getX() + top.getWidth() * (0.9f - 0.8f * value ("damp")), reverbBase()); };
@@ -499,7 +499,7 @@ void FxGraph::paintTop (juce::Graphics& g)
         }
         case BuiltinFx::Reverb:
         {
-            const float len = 0.15f + 0.8f * value ("size"), mix = value ("mix") / 100.0f, damp = value ("damp");
+            const float len = 0.15f + 0.8f * value ("decay") / 10.0f, mix = value ("mix") / 100.0f, damp = value ("damp");
             const float base = reverbBase(), amp = (base - top.getY()) * (0.25f + 0.7f * mix);
             auto tail = [&] (float x, float length) { const float t = (x - top.getX()) / top.getWidth(); return base - amp * std::exp (-3.5f * t / length); };
             juce::Random rnd (7);

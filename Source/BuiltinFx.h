@@ -1,5 +1,6 @@
 #pragma once
 
+#include "RoomFdn.h"
 #include <JuceHeader.h>
 #include "PitchShifter.h"
 #include "ReverbClone.h"
@@ -155,7 +156,8 @@ private:
     std::array<float, 3> mbGr {};
     float mbXo1 = -1.0f, mbXo2 = -1.0f;
     // riverbero, delay, chorus
-    juce::Reverb reverb;
+    juce::Reverb reverb;   // solo per le voci ambientate
+    RoomFdn fdn;           // il riverbero
     float reverbDry = -1.0f;
     std::array<std::vector<float>, 2> ring;
     int ringPos = 0;
@@ -174,6 +176,7 @@ private:
     std::vector<float> curveGain;
     std::unique_ptr<juce::dsp::Convolution> convolution;   // solo per il riverbero clonato
     juce::AudioBuffer<float> wetBuffer;
+    std::vector<float> fdnIn;
     reverbclone::Profile cloned;
     juce::String clonedName, builtKey;
     std::atomic<bool> hasImpulse { false };

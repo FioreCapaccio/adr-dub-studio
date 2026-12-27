@@ -69,6 +69,8 @@ BuiltinFx::BuiltinFx (Kind k)
             addFloat ("width", TRANS ("Larghezza"), 0.0f, 1.0f, 1.0f);                            // 2
             addFloat ("mix", TRANS ("Mix"), 0.0f, 100.0f, 25.0f, " %");                           // 3
             addFloat ("pre", TRANS ("Pre-ritardo"), 0.0f, 200.0f, 0.0f, " ms");                   // 4: quanto tarda la stanza a rispondere
+            addFloat ("decay", TRANS ("Durata"), 0.1f, 10.0f, 2.5f, " s", 1.5f);                  // 5: tempo di decadimento (-60 dB)
+            addFloat ("early", TRANS ("Prime riflessioni"), 0.0f, 100.0f, 50.0f, " %");           // 6
             break;
         case Delay:
             addFloat ("time", TRANS ("Tempo"), 1.0f, 1500.0f, 250.0f, " ms", 300.0f);             // 0
@@ -298,7 +300,7 @@ std::vector<BuiltinFx::Group> BuiltinFx::layout (Kind k)
                                  { TRANS ("Bassi"), { { "lowThr", TRANS ("Soglia") }, { "lowRatio", TRANS ("Rapporto") }, { "lowGain", TRANS ("Guadagno") } }, 0, true },
                                  { TRANS ("Medi"), { { "midThr", TRANS ("Soglia") }, { "midRatio", TRANS ("Rapporto") }, { "midGain", TRANS ("Guadagno") } }, 1 },
                                  { TRANS ("Alti"), { { "highThr", TRANS ("Soglia") }, { "highRatio", TRANS ("Rapporto") }, { "highGain", TRANS ("Guadagno") } }, 2 } };
-        case Reverb:    return { { TRANS ("Ambiente"), { { "size", TRANS ("Dimensione") }, { "damp", TRANS ("Smorzamento") }, { "width", TRANS ("Larghezza") }, { "pre", TRANS ("Pre-ritardo") } }, -1 },
+        case Reverb:    return { { TRANS ("Ambiente"), { { "size", TRANS ("Dimensione") }, { "decay", TRANS ("Durata") }, { "damp", TRANS ("Smorzamento") }, { "early", TRANS ("Prime riflessioni") }, { "width", TRANS ("Larghezza") }, { "pre", TRANS ("Pre-ritardo") } }, -1 },
                                  { TRANS ("Uscita"), { { "mix", TRANS ("Mix") } }, -1 } };
         case Delay:     return { { TRANS ("Eco"), { { "time", TRANS ("Tempo") }, { "fb", TRANS ("Feedback") }, { "mix", TRANS ("Mix") } }, -1 },
                                  { TRANS ("Stereo"), { { "pingpong", TRANS ("Ping-pong") } }, -1 } };
@@ -329,41 +331,40 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
 {
     if (k == Reverb)
     {
-        auto room = [] (juce::String name, float size, float damp, float width, float mix, float pre)
+        auto room = [] (juce::String name, float size, float decay, float damp, float width, float mix, float pre, float early)
         {
-            return Preset { std::move (name), { { "size", size }, { "damp", damp }, { "width", width }, { "mix", mix }, { "pre", pre } } };
+            return Preset { std::move (name), { { "size", size }, { "decay", decay }, { "damp", damp }, { "width", width }, { "mix", mix }, { "pre", pre }, { "early", early } } };
         };
-        // l'ordine e' quello delle foto Resources/rooms/room_NN.jpg
-        return { room (TRANS ("Camera da letto"), 0.0f,  1.0f,  0.7f, 28.0f,   3.0f),
-                 room (TRANS ("Soggiorno"),       0.08f, 0.75f, 0.8f, 35.0f,   5.0f),
-                 room (TRANS ("Cucina"),          0.12f, 0.25f, 0.6f, 40.0f,   2.0f),
-                 room (TRANS ("Aula magna"),      0.35f, 0.5f,  0.9f, 36.0f,  15.0f),
-                 room (TRANS ("Bagno"),           0.38f, 0.1f,  0.6f, 39.0f,   1.0f),
-                 room (TRANS ("Cantina"),         0.46f, 0.2f,  0.7f, 35.0f,  12.0f),
-                 room (TRANS ("Corridoio"),       0.55f, 0.35f, 0.3f, 42.0f,  10.0f),
-                 room (TRANS ("Cinema"),          0.60f, 0.85f, 1.0f, 30.0f,  15.0f),
-                 room (TRANS ("Garage"),          0.64f, 0.2f,  0.9f, 31.0f,  14.0f),
-                 room (TRANS ("Teatro"),          0.72f, 0.6f,  1.0f, 32.0f,  22.0f),
-                 room (TRANS ("Cappella"),        0.68f, 0.3f,  0.9f, 30.0f,  18.0f),
-                 room (TRANS ("Magazzino"),       0.76f, 0.15f, 1.0f, 25.0f,  26.0f),
-                 room (TRANS ("Palestra"),        0.80f, 0.25f, 1.0f, 25.0f,  30.0f),
-                 room (TRANS ("Tunnel"),          0.82f, 0.05f, 0.4f, 26.0f,  20.0f),
-                 room (TRANS ("Sala concerti"),   0.78f, 0.65f, 1.0f, 27.0f,  32.0f),
-                 room (TRANS ("Chiesa"),          0.85f, 0.45f, 1.0f, 27.0f,  35.0f),
-                 room (TRANS ("Parcheggio"),      0.87f, 0.15f, 0.9f, 23.0f,  40.0f),
-                 room (TRANS ("Hangar"),          0.90f, 0.2f,  1.0f, 22.0f,  55.0f),
-                 room (TRANS ("Stadio"),          0.89f, 0.7f,  1.0f, 28.0f, 130.0f),
-                 room (TRANS ("Cattedrale"),      0.95f, 0.35f, 1.0f, 23.0f,  60.0f),
-                 // esterni: la stanza non c'e'. Il riverbero e' una traccia appena percettibile (campo e spiaggia sotto -35 dB rispetto alla voce),
-                 // solo cortile, strada e vicolo hanno muri che rimandano
-                 room (TRANS ("Spiaggia"),        0.10f, 1.0f,  0.4f,  1.5f,   0.0f),
-                 room (TRANS ("Campo aperto"),    0.10f, 1.0f,  0.6f,  1.3f,   5.0f),
-                 room (TRANS ("Montagna"),        0.50f, 0.8f,  1.0f,  5.0f, 180.0f),
-                 room (TRANS ("Bosco"),           0.30f, 0.95f, 1.0f,  3.0f,  10.0f),
-                 room (TRANS ("Parco"),           0.25f, 0.7f,  0.9f,  2.1f,  20.0f),
-                 room (TRANS ("Cortile"),         0.50f, 0.4f,  0.8f, 10.0f,  30.0f),
-                 room (TRANS ("Strada"),          0.60f, 0.35f, 0.6f,  7.0f,  45.0f),
-                 room (TRANS ("Vicolo"),          0.40f, 0.25f, 0.3f, 15.0f,  15.0f) };
+        // l'ordine e' quello delle foto Resources/rooms/room_NN.jpg. Ogni ambiente ha dimensione, durata (-60 dB), smorzamento delle alte (pareti dure o morbide), prime riflessioni
+        // esterni: la stanza non c'e' (il riverbero e' una traccia appena percettibile), solo cortile, strada e vicolo hanno muri che rimandano
+        return { room (TRANS ("Camera da letto"), 0.05f, 0.45f, 0.85f, 0.7f, 16.0f, 3.0f, 60.0f),
+                 room (TRANS ("Soggiorno"), 0.12f, 0.6f, 0.6f, 0.8f, 22.4f, 5.0f, 55.0f),
+                 room (TRANS ("Cucina"), 0.15f, 0.85f, 0.15f, 0.6f, 20.7f, 2.0f, 70.0f),
+                 room (TRANS ("Aula magna"), 0.4f, 1.4f, 0.45f, 0.9f, 26.2f, 15.0f, 50.0f),
+                 room (TRANS ("Bagno"), 0.1f, 1.3f, 0.05f, 0.6f, 17.7f, 1.0f, 80.0f),
+                 room (TRANS ("Cantina"), 0.3f, 1.7f, 0.5f, 0.7f, 26.5f, 12.0f, 45.0f),
+                 room (TRANS ("Corridoio"), 0.35f, 1.2f, 0.3f, 0.3f, 22.8f, 10.0f, 85.0f),
+                 room (TRANS ("Cinema"), 0.55f, 1.1f, 0.8f, 1.0f, 33.8f, 15.0f, 30.0f),
+                 room (TRANS ("Garage"), 0.5f, 2.2f, 0.15f, 0.9f, 21.5f, 14.0f, 55.0f),
+                 room (TRANS ("Teatro"), 0.65f, 1.6f, 0.55f, 1.0f, 30.7f, 22.0f, 40.0f),
+                 room (TRANS ("Cappella"), 0.6f, 2.8f, 0.35f, 0.9f, 24.9f, 18.0f, 35.0f),
+                 room (TRANS ("Magazzino"), 0.8f, 3.0f, 0.2f, 1.0f, 22.3f, 26.0f, 40.0f),
+                 room (TRANS ("Palestra"), 0.75f, 2.4f, 0.2f, 1.0f, 22.2f, 30.0f, 45.0f),
+                 room (TRANS ("Tunnel"), 0.7f, 3.6f, 0.05f, 0.4f, 19.5f, 20.0f, 50.0f),
+                 room (TRANS ("Sala concerti"), 0.8f, 2.2f, 0.6f, 1.0f, 28.6f, 32.0f, 30.0f),
+                 room (TRANS ("Chiesa"), 0.9f, 4.2f, 0.4f, 1.0f, 25.2f, 35.0f, 25.0f),
+                 room (TRANS ("Parcheggio"), 0.85f, 3.2f, 0.12f, 0.9f, 20.6f, 40.0f, 45.0f),
+                 room (TRANS ("Hangar"), 0.95f, 4.5f, 0.15f, 1.0f, 19.6f, 55.0f, 35.0f),
+                 room (TRANS ("Stadio"), 0.95f, 3.5f, 0.65f, 1.0f, 31.7f, 130.0f, 20.0f),
+                 room (TRANS ("Cattedrale"), 1.0f, 6.5f, 0.35f, 1.0f, 21.4f, 60.0f, 25.0f),
+                 room (TRANS ("Spiaggia"), 0.1f, 0.3f, 1.0f, 0.4f, 2.0f, 0.0f, 20.0f),
+                 room (TRANS ("Campo aperto"), 0.1f, 0.25f, 1.0f, 0.6f, 3.3f, 5.0f, 10.0f),
+                 room (TRANS ("Montagna"), 0.5f, 1.2f, 0.8f, 1.0f, 8.4f, 180.0f, 0.0f),
+                 room (TRANS ("Bosco"), 0.3f, 0.5f, 0.95f, 1.0f, 6.4f, 10.0f, 15.0f),
+                 room (TRANS ("Parco"), 0.25f, 0.4f, 0.7f, 0.9f, 3.5f, 20.0f, 15.0f),
+                 room (TRANS ("Cortile"), 0.5f, 0.9f, 0.4f, 0.8f, 6.8f, 30.0f, 60.0f),
+                 room (TRANS ("Strada"), 0.6f, 0.8f, 0.35f, 0.6f, 6.5f, 45.0f, 40.0f),
+                 room (TRANS ("Vicolo"), 0.4f, 0.9f, 0.25f, 0.3f, 7.3f, 15.0f, 75.0f) };
     }
     if (k == Scene)
     {
@@ -507,8 +508,8 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
     if (k == Chorus)
     {
         auto c = [] (juce::String name, float hz, float depth, float mix) { return Preset { std::move (name), { { "rate", hz }, { "depth", depth }, { "mix", mix } } }; };
-        return { c (TRANS ("Raddoppio voce"), 0.5f, 2.0f, 35.0f), c (TRANS ("Piu' voci"), 1.2f, 6.0f, 60.0f),
-                 c (TRANS ("Sogno"), 0.2f, 8.0f, 50.0f), c (TRANS ("Voce aliena"), 5.0f, 3.0f, 70.0f) };
+        return { c (TRANS ("Raddoppio voce"), 0.4f, 2.5f, 45.0f), c (TRANS ("Piu' voci"), 1.0f, 5.0f, 75.0f),
+                 c (TRANS ("Sogno"), 0.15f, 9.0f, 65.0f), c (TRANS ("Voce aliena"), 5.0f, 4.0f, 90.0f) };
     }
     if (k == CloneReverb)
     {
@@ -552,7 +553,7 @@ double BuiltinFx::getTailLengthSeconds() const
 {
     switch (kind)
     {
-        case Reverb: return get (4) * 0.001 + juce::jmax (4.0, 0.11 / -std::log10 (0.7 + 0.28 * get (0)));   // i -60 dB dei filtri a pettine piu' lunghi
+        case Reverb: return get (4) * 0.001 + get (5) + 0.3;
         case Delay:  return 6.0;
         case Chorus: return 0.05;
         case Pitch:  return 0.2;
@@ -617,8 +618,9 @@ void BuiltinFx::prepareToPlay (double r, int maxBlock)
 {
     rate = r;
     reverb.setSampleRate (rate);
+    fdn.prepare (rate);
     const double seconds = kind == Delay ? 1.6 : kind == Chorus ? 0.1 : kind == Reverb ? 0.21 : 0.0;
-    if (kind == Reverb) wetBuffer.setSize (2, juce::jmax (16, maxBlock));
+    if (kind == Reverb) { wetBuffer.setSize (2, juce::jmax (16, maxBlock)); fdnIn.assign ((size_t) wetBuffer.getNumSamples(), 0.0f); }
     for (auto& rg : ring) rg.assign ((size_t) (seconds * rate) + 4, 0.0f);
     if (shifter != nullptr)
     {
@@ -656,6 +658,7 @@ void BuiltinFx::reset()
     mbGr = {}; mbXo1 = mbXo2 = -1.0f;
     for (auto& m : meters) m = 0.0f;
     reverb.reset();
+    fdn.reset();
     reverbDry = -1.0f;
     for (auto& rg : ring) std::fill (rg.begin(), rg.end(), 0.0f);
     ringPos = 0;
@@ -884,32 +887,27 @@ void BuiltinFx::doMultiband (juce::AudioBuffer<float>& b)
 void BuiltinFx::doReverb (juce::AudioBuffer<float>& b)
 {
     const float mix = get (3) * 0.01f;
-    juce::Reverb::Parameters p;
-    p.roomSize = get (0);
-    p.damping = get (1);
-    p.width = get (2);
-    p.wetLevel = mix * 0.5f;           // juce::Reverb moltiplica dry per 2 e wet per 3
-    p.dryLevel = 0.0f;                 // il diretto lo si somma qui: il pre-ritardo tocca solo la stanza
-    p.freezeMode = 0.0f;
-    reverb.setParameters (p);
+    fdn.setParams (get (0), get (1), get (2), get (5), get (6) * 0.01f);
     const int len = (int) ring[0].size();
     if (len == 0) return;
-    const int delay = juce::jlimit (0, len - 1, (int) (get (4) * 0.001f * (float) rate));
+    const int delay = juce::jlimit (0, len - 1, (int) (get (4) * 0.001f * (float) rate));   // il pre-ritardo tocca solo la stanza
     for (int at = 0; at < b.getNumSamples(); at += wetBuffer.getNumSamples())
     {
         const int n = juce::jmin (wetBuffer.getNumSamples(), b.getNumSamples() - at);
+        auto& tmp = fdnIn;
         for (int i = 0; i < n; ++i, ringPos = (ringPos + 1) % len)
-            for (int ch = 0; ch < 2; ++ch)
-            {
-                ring[(size_t) ch][(size_t) ringPos] = b.getSample (ch, at + i);
-                wetBuffer.setSample (ch, i, ring[(size_t) ch][(size_t) ((ringPos - delay + len) % len)]);
-            }
-        reverb.processStereo (wetBuffer.getWritePointer (0), wetBuffer.getWritePointer (1), n);
+        {
+            ring[0][(size_t) ringPos] = b.getSample (0, at + i);
+            ring[1][(size_t) ringPos] = b.getSample (1, at + i);
+            const size_t rp = (size_t) ((ringPos - delay + len) % len);
+            tmp[(size_t) i] = 0.5f * (ring[0][rp] + ring[1][rp]);
+        }
+        fdn.process (tmp.data(), wetBuffer.getWritePointer (0), wetBuffer.getWritePointer (1), n);
         const float dry = 1.0f - mix;
         for (int ch = 0; ch < 2; ++ch)
         {
             b.applyGainRamp (ch, at, n, reverbDry < 0.0f ? dry : reverbDry, dry);
-            b.addFrom (ch, at, wetBuffer, ch, 0, n);
+            b.addFrom (ch, at, wetBuffer, ch, 0, n, mix);
         }
         reverbDry = dry;
     }
@@ -969,19 +967,23 @@ void BuiltinFx::doChorus (juce::AudioBuffer<float>& b)
     if (ring[0].empty()) return;
     const int n = (int) ring[0].size();
     const float hz = get (0), depth = get (1) * 0.001f * (float) rate, mix = get (2) * 0.01f;
-    const float base = 0.014f * (float) rate;   // ritardo centrale 14 ms
+    const float base[3] = { 0.011f * (float) rate, 0.016f * (float) rate, 0.022f * (float) rate };   // tre voci per canale, ognuna con il suo ritardo e la sua fase
     const double inc = (double) hz / rate;
     float* L = b.getWritePointer (0);
     float* R = b.getWritePointer (1);
     for (int i = 0; i < b.getNumSamples(); ++i)
     {
-        const float lfoL = std::sin ((float) (juce::MathConstants<double>::twoPi * lfoPhase));
-        const float lfoR = std::sin ((float) (juce::MathConstants<double>::twoPi * lfoPhase) + juce::MathConstants<float>::halfPi);   // canali sfasati di 90 gradi
-        const float wl = readFrac (ring[0], ringPos, base + depth * lfoL), wr = readFrac (ring[1], ringPos, base + depth * lfoR);
+        float wl = 0.0f, wr = 0.0f;
+        for (int v = 0; v < 3; ++v)
+        {
+            const double pl = lfoPhase + v / 3.0, pr = lfoPhase + v / 3.0 + 1.0 / 6.0 + 0.25;   // la destra e' sfasata: la voce si allarga
+            wl += readFrac (ring[0], ringPos, base[v] + depth * std::sin ((float) (juce::MathConstants<double>::twoPi * pl)));
+            wr += readFrac (ring[1], ringPos, base[v] + depth * std::sin ((float) (juce::MathConstants<double>::twoPi * pr)));
+        }
         ring[0][(size_t) ringPos] = L[i];
         ring[1][(size_t) ringPos] = R[i];
-        L[i] = L[i] * (1.0f - 0.5f * mix) + wl * 0.5f * mix;
-        R[i] = R[i] * (1.0f - 0.5f * mix) + wr * 0.5f * mix;
+        L[i] = L[i] * (1.0f - 0.5f * mix) + wl * (0.5f / 3.0f) * mix;
+        R[i] = R[i] * (1.0f - 0.5f * mix) + wr * (0.5f / 3.0f) * mix;
         if (++ringPos == n) ringPos = 0;
         lfoPhase += inc;
         if (lfoPhase >= 1.0) lfoPhase -= 1.0;

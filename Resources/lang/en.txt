@@ -1955,3 +1955,4 @@ language: English
 "Ambiente: " = "Ambience: "
 "Non riesco a creare il rumore ambientale." = "Cannot create the ambient noise."
 "La frequenza di campionamento e' cambiata durante l'operazione." = "The sample rate changed during the operation."
+"Prime riflessioni" = "Early reflections"

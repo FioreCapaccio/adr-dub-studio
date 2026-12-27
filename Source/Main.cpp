@@ -133,6 +133,7 @@ private:
 
     void check (const juce::StringArray& errs)
     {
+        if (std::getenv ("ADR_FXDIAG") != nullptr) { stepFxDiag(); finishCb (0); return; }
         stepLimiter();
         stepBuiltin();
         stepTheme();
@@ -3565,7 +3566,7 @@ private:
                 apply ({ itemOf (FX::Reverb, "mix", 60.0f) }, [=, this] (juce::String err3)
                 {
                     const auto& w = clip();
-                    expect (err3.isEmpty() && w.effects() != nullptr && w.offset == 0 && w.length == 3 * 48000 && w.asset->length() == 6 * 48000
+                    expect (err3.isEmpty() && w.effects() != nullptr && w.offset == 0 && w.length == 3 * 48000 && w.asset->length() == 2 * 48000 + (int64_t) std::ceil (2.8 * 48000)
                                 && w.asset->audio.getRMSLevel (0, 2 * 48000, 24000) > 0.001f,
                             "spezzone: la coda dell'effetto si sente fin dove c'e' spazio " + err3);
 
@@ -5221,6 +5222,135 @@ private:
         holder.removeFromDesktop();
     }
 
+    // diagnostica (ADR_FXDIAG=1): confronta i preset di ogni effetto su voce vera e su impulso
+    void stepFxDiag()
+    {
+        using FX = fc::BuiltinFx;
+        constexpr double sr = 48000.0;
+        auto setup = [&] (FX::Kind k, const FX::Preset& pr)
+        {
+            auto fx = std::make_unique<FX> (k);
+            fx->setRateAndBufferSizeDetails (sr, 512);
+            fx->prepareToPlay (sr, 512);
+            for (auto& v : pr.values) if (auto* p = fx->param (v.first)) p->setValueNotifyingHost (p->convertTo0to1 (v.second));
+            return fx;
+        };
+        auto run = [&] (FX& fx, const std::vector<float>& in)
+        {
+            juce::AudioBuffer<float> out (2, (int) in.size());
+            for (int i = 0; i < (int) in.size(); ++i) { out.setSample (0, i, in[(size_t) i]); out.setSample (1, i, in[(size_t) i]); }
+            juce::MidiBuffer midi;
+            for (int pos = 0; pos < (int) in.size(); pos += 512)
+            {
+                juce::AudioBuffer<float> view (out.getArrayOfWritePointers(), 2, pos, juce::jmin (512, (int) in.size() - pos));
+                fx.processBlock (view, midi);
+            }
+            return out;
+        };
+        const auto& src = project->getSession().tracks[0].clips[0].asset->audio;
+        const int n = juce::jmin (src.getNumSamples(), (int) (sr * 10));
+        const float scale = 0.316f / juce::jmax (0.01f, src.getMagnitude (0, n));
+        std::vector<float> voice ((size_t) n);
+        for (int i = 0; i < n; ++i) voice[(size_t) i] = src.getSample (0, i) * scale;
+        auto diffDb = [&] (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+        {
+            double d = 0.0, e = 0.0;
+            for (int i = 0; i < n; ++i) { d += (double) (a.getSample (0, i) - b.getSample (0, i)) * (a.getSample (0, i) - b.getSample (0, i)); e += (double) voice[(size_t) i] * voice[(size_t) i]; }
+            return 10.0 * std::log10 (d / e + 1.0e-12);
+        };
+        // riverbero: impulso, curva di decadimento a 8 punti (dB sotto l'inizio) e tre bande
+        {
+            juce::dsp::FFT fft (17);
+            std::cout << "REVERB nome | T20x3 | 50ms 100ms 200ms 400ms 800ms 1.6s 3.2s (dB sotto totale) | basso/medio/alto (dB) | primo eco ms" << std::endl;
+            const auto list = FX::presets (FX::Reverb);
+            std::vector<std::vector<float>> sig;
+            for (auto& pr : list)
+            {
+                auto fx = setup (FX::Reverb, pr);
+                std::vector<float> pulse ((size_t) (8 * 48000), 0.0f);
+                pulse[100] = 1.0f;
+                auto r = run (*fx, pulse);
+                r.setSample (0, 100, 0.0f);
+                double total = 0.0;
+                for (int i = 101; i < r.getNumSamples(); ++i) total += (double) r.getSample (0, i) * r.getSample (0, i);
+                juce::String curve;
+                for (double t : { 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2 })
+                {
+                    double left = 0.0;
+                    for (int i = 100 + (int) (t * sr); i < r.getNumSamples(); ++i) left += (double) r.getSample (0, i) * r.getSample (0, i);
+                    curve += juce::String (10.0 * std::log10 (left / total + 1.0e-12), 0) + " ";
+                }
+                std::vector<float> data ((size_t) 1 << 18, 0.0f);
+                for (int i = 0; i < (1 << 17); ++i) data[(size_t) i] = r.getSample (0, 101 + i);
+                fft.performFrequencyOnlyForwardTransform (data.data());
+                double b[3] = { 0, 0, 0 };
+                for (int i = 1; i < (1 << 16); ++i)
+                {
+                    const double hz = i * sr / (1 << 17);
+                    b[hz < 400 ? 0 : hz < 2500 ? 1 : 2] += (double) data[(size_t) i] * data[(size_t) i];
+                }
+                static const std::map<juce::String, double> target { { "Camera da letto", -11.8 }, { "Soggiorno", -8.1 }, { "Cucina", -6.0 }, { "Aula magna", -6.2 }, { "Bagno", -4.9 }, { "Cantina", -6.1 },
+                    { "Corridoio", -5.0 }, { "Cinema", -8.2 }, { "Garage", -5.9 }, { "Teatro", -6.2 }, { "Cappella", -6.5 }, { "Magazzino", -6.8 }, { "Palestra", -7.1 }, { "Tunnel", -7.0 },
+                    { "Sala concerti", -8.1 }, { "Chiesa", -6.8 }, { "Parcheggio", -7.0 }, { "Hangar", -7.1 }, { "Stadio", -7.0 }, { "Cattedrale", -6.9 }, { "Spiaggia", -40.8 }, { "Campo aperto", -41.4 },
+                    { "Montagna", -26.6 }, { "Bosco", -31.9 }, { "Parco", -35.2 }, { "Cortile", -19.9 }, { "Strada", -23.5 }, { "Vicolo", -17.6 } };
+                {
+                    const double e0 = total / (0.25 * 0.25), q = std::pow (10.0, target.at (list[sig.size()].name) / 20.0) / std::sqrt (e0);
+                    double left = total, total0 = total; int i5 = 0, i25 = 0;
+                    for (int i = 101; i < r.getNumSamples() && i25 == 0; ++i) { left -= (double) r.getSample (0, i) * r.getSample (0, i); if (i5 == 0 && left < total0 * 0.316) i5 = i; if (left < total0 * std::pow (10.0, -2.5)) i25 = i; }
+                    std::cout << "  CAL " << list[sig.size()].name << " mix=" << juce::String (100.0 * q / (1.0 + q), 1) << " T60~" << juce::String (3.0 * (i25 - i5) / sr, 2) << std::endl;
+                }
+                int first = 0;
+                for (int i = 101; i < r.getNumSamples(); ++i) if (std::abs (r.getSample (0, i)) > 0.0f) { first = i - 100; break; }
+                std::vector<float> envv;
+                sig.push_back ({});
+                std::cout << "  " << list[sig.size() - 1].name << " | " << juce::String (total, 5) << " | " << curve << "| "
+                          << juce::String (10 * std::log10 (b[0] + 1e-12), 0) << "/" << juce::String (10 * std::log10 (b[1] + 1e-12), 0) << "/" << juce::String (10 * std::log10 (b[2] + 1e-12), 0)
+                          << " | " << juce::String (first * 1000.0 / sr, 1) << std::endl;
+            }
+        }
+        // tutti gli effetti: quanto un preset differisce dall'originale e dal piu' vicino degli altri (voce vera)
+        for (int k = 0; k < FX::numKinds; ++k)
+        {
+            if (k == FX::Denoise || k == FX::CloneReverb || k == FX::Outdoor) continue;
+            const auto list = FX::presets ((FX::Kind) k);
+            std::vector<juce::AudioBuffer<float>> outs;
+            juce::AudioBuffer<float> dry (2, n);
+            for (int i = 0; i < n; ++i) { dry.setSample (0, i, voice[(size_t) i]); dry.setSample (1, i, voice[(size_t) i]); }
+            for (auto& pr : list) { auto fx = setup ((FX::Kind) k, pr); auto o = run (*fx, voice); const int lat = fx->getLatencySamples(); if (lat > 0) { for (int i = 0; i + lat < n; ++i) o.setSample (0, i, o.getSample (0, i + lat)); } outs.push_back (std::move (o)); }
+            std::cout << FX::kindName ((FX::Kind) k) << ":" << std::endl;
+            for (size_t i = 0; i < list.size(); ++i)
+            {
+                double nearest = 99.0; size_t nj = i;
+                for (size_t j = 0; j < list.size(); ++j) if (j != i) { const double d = diffDb (outs[i], outs[j]); if (d < nearest) { nearest = d; nj = j; } }
+                std::cout << "  " << list[i].name << ": vs originale " << juce::String (diffDb (outs[i], dry), 1) << " dB; piu' simile: " << list[nj].name << " " << juce::String (nearest, 1) << " dB" << std::endl;
+            }
+        }
+        {   // de-esser e gate: riduzione su sibilanti (-30 dB) e su rumore di fondo (-63 dB)
+            juce::Random rnd (9);
+            std::vector<float> hiss ((size_t) (sr * 2)), room ((size_t) (sr * 2));
+            for (size_t i = 0; i < hiss.size(); ++i) { hiss[i] = 0.03f * (rnd.nextFloat() * 2.0f - 1.0f); room[i] = 0.0007f * (rnd.nextFloat() * 2.0f - 1.0f); }
+            for (auto [k, sig] : { std::pair (FX::DeEsser, &hiss), std::pair (FX::Gate, &room) })
+                for (auto& pr : FX::presets (k))
+                {
+                    auto fx = setup (k, pr);
+                    auto o = run (*fx, *sig);
+                    const double ref = k == FX::Gate ? 0.0007 / std::sqrt (3.0) : 0.03 / std::sqrt (3.0);
+                    std::cout << "  " << FX::kindName (k) << " " << pr.name << ": riduce " << juce::String (juce::Decibels::gainToDecibels (ref / (o.getRMSLevel (0, (int) sr, (int) sr) + 1.0e-9)), 1) << " dB" << std::endl;
+                }
+        }
+        // chorus: profondita' di modulazione su un tono a 440 Hz (variazione dell'ampiezza e della frequenza istantanea)
+        for (auto& pr : FX::presets (FX::Chorus))
+        {
+            auto fx = setup (FX::Chorus, pr);
+            std::vector<float> t ((size_t) (4 * 48000));
+            for (size_t i = 0; i < t.size(); ++i) t[i] = 0.3f * (float) std::sin (juce::MathConstants<double>::twoPi * 440.0 * i / sr);
+            auto o = run (*fx, t);
+            float lo = 9, hi = 0;
+            for (int w = 48000; w + 960 < o.getNumSamples(); w += 960) { const float r = o.getRMSLevel (0, w, 960); lo = juce::jmin (lo, r); hi = juce::jmax (hi, r); }
+            std::cout << "  chorus " << pr.name << ": rms min " << juce::String (lo, 3) << " max " << juce::String (hi, 3) << " (in 0.212)" << std::endl;
+        }
+    }
+
     // effetti integrati: ogni effetto deve fare il suo lavoro, lo stato deve tornare identico e l'host deve poterli inserire
     void stepBuiltin()
     {
@@ -5320,6 +5450,7 @@ private:
 
         {   // ambienti pronti: i piccoli hanno code corte, chiesa e cattedrale lunghe, lo stadio risponde in ritardo
             std::map<juce::String, double> seconds, roomDb;
+            std::map<juce::String, std::vector<double>> prints;
             juce::StringArray report;
             float early = 0.0f, dryStart = 0.0f;
             for (auto& pr : FX::presets (FX::Reverb))
@@ -5344,6 +5475,16 @@ private:
                     if (left < total * std::pow (10.0, -2.5)) i25 = i;
                 }
                 seconds[pr.name] = 3.0 * (i25 - i5) / sr;
+                {   // impronta della stanza: decadimento a sei istanti (dB, minimo -60) e primo ritorno
+                    std::vector<double> fp;
+                    for (double t : { 0.05, 0.1, 0.2, 0.4, 0.8, 1.6 })
+                    {
+                        double rest = 0.0;
+                        for (int i = 4800 + (int) (t * sr); i < r.getNumSamples(); ++i) rest += (double) r.getSample (0, i) * r.getSample (0, i);
+                        fp.push_back (juce::jmax (-60.0, 10.0 * std::log10 (rest / total + 1.0e-12)));
+                    }
+                    prints[pr.name] = fp;
+                }
                 double mixPct = 0.0;
                 for (auto& v : pr.values) if (juce::String (v.first) == "mix") mixPct = v.second;
                 const double direct = 1.0 - mixPct * 0.01;   // stanza contro diretto: sotto circa -25 dB non si sente come ambiente
@@ -5367,6 +5508,17 @@ private:
                         && seconds["Bagno"] > seconds["Cucina"] && seconds["Teatro"] > seconds["Bagno"] && seconds["Chiesa"] > 2.0
                         && seconds["Cattedrale"] > seconds["Chiesa"] + 1.5 && seconds["Stadio"] > 2.0,
                     "riverbero: gli ambienti pronti hanno code in ordine di grandezza");
+            {   // ogni ambiente ha il suo carattere: due stanze che decadono allo stesso modo (entro 2 dB in tutti i punti) suonano uguali
+                juce::StringArray same;
+                for (auto i = prints.begin(); i != prints.end(); ++i)
+                    for (auto j = std::next (i); j != prints.end(); ++j)
+                    {
+                        double worst = 0.0;
+                        for (size_t k = 0; k < i->second.size(); ++k) worst = juce::jmax (worst, std::abs (i->second[k] - j->second[k]));
+                        if (worst < 2.0 && std::abs (roomDb[i->first] - roomDb[j->first]) < 1.5) same.add (i->first + " e " + j->first);
+                    }
+                expect (same.isEmpty(), "riverbero: ogni ambiente suona diverso dagli altri (" + same.joinIntoString (", ") + ")");
+            }
             expect (early < 1.0e-6f && dryStart == 0.0f, "riverbero: lo stadio risponde dopo 125 ms e ogni coda sta in quella dichiarata");
             int found = 0;
             for (int i = 0; i < 40; ++i)
@@ -5581,7 +5733,7 @@ private:
                 for (size_t i = 0; i < list.size(); ++i)
                 {
                     const bool nearDry = (FX::Kind) k == FX::Reverb && (list[i].name == TRANS ("Spiaggia") || list[i].name == TRANS ("Campo aperto") || list[i].name == TRANS ("Montagna")
-                                                                       || list[i].name == TRANS ("Bosco") || list[i].name == TRANS ("Parco"));   // esterni: volutamente quasi asciutti (livello provato sopra)
+                                                                       || list[i].name == TRANS ("Bosco") || list[i].name == TRANS ("Parco") || list[i].name == TRANS ("Cortile") || list[i].name == TRANS ("Strada"));   // esterni: volutamente quasi asciutti (livello provato sopra)
                     const bool transparent = nearDry || list[i].name == TRANS ("Naturale") || list[i].name == TRANS ("Piatta");
                     if (! transparent && diffDb (outs[i], voice) < -22.0) flat.add (FX::kindName ((FX::Kind) k) + ": " + list[i].name + " non cambia la voce");
                     for (size_t j = 0; j < i; ++j)
@@ -6745,7 +6897,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.83.0"; }
+    const juce::String getApplicationVersion() override { return "2.84.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override
