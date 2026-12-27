@@ -340,7 +340,16 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
                  room (TRANS ("Parcheggio"),      0.87f, 0.15f, 0.9f, 38.0f,  40.0f),
                  room (TRANS ("Hangar"),          0.90f, 0.2f,  1.0f, 38.0f,  55.0f),
                  room (TRANS ("Stadio"),          0.89f, 0.7f,  1.0f, 36.0f, 130.0f),
-                 room (TRANS ("Cattedrale"),      0.95f, 0.35f, 1.0f, 36.0f,  60.0f) };
+                 room (TRANS ("Cattedrale"),      0.95f, 0.35f, 1.0f, 36.0f,  60.0f),
+                 // esterni: quasi niente stanza, solo un poco di aria e di rimando dai muri o dalle piante
+                 room (TRANS ("Spiaggia"),        0.10f, 1.0f,  0.4f, 10.0f,   0.0f),
+                 room (TRANS ("Campo aperto"),    0.20f, 0.85f, 0.6f, 12.0f,   5.0f),
+                 room (TRANS ("Montagna"),        0.70f, 0.8f,  1.0f, 20.0f, 180.0f),
+                 room (TRANS ("Bosco"),           0.30f, 0.95f, 1.0f, 18.0f,  10.0f),
+                 room (TRANS ("Parco"),           0.25f, 0.7f,  0.9f, 14.0f,  20.0f),
+                 room (TRANS ("Cortile"),         0.50f, 0.4f,  0.8f, 26.0f,  30.0f),
+                 room (TRANS ("Strada"),          0.60f, 0.35f, 0.6f, 24.0f,  45.0f),
+                 room (TRANS ("Vicolo"),          0.40f, 0.25f, 0.3f, 30.0f,  15.0f) };
     }
     if (k == Scene)
     {
@@ -462,7 +471,8 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
         };
         return { d (TRANS ("Raddoppio voce"), 25.0f, 0.0f, 40.0f, false), d (TRANS ("Slapback"), 110.0f, 10.0f, 20.0f, false),
                  d (TRANS ("Voce interiore"), 70.0f, 35.0f, 25.0f, false), d (TRANS ("Sogno / flashback"), 380.0f, 45.0f, 30.0f, true),
-                 d (TRANS ("Altoparlanti in piazza"), 220.0f, 35.0f, 30.0f, false), d (TRANS ("Eco in montagna"), 650.0f, 45.0f, 25.0f, false) };
+                 d (TRANS ("Altoparlanti in piazza"), 220.0f, 35.0f, 30.0f, false), d (TRANS ("Eco in montagna"), 650.0f, 45.0f, 25.0f, false),
+                 d (TRANS ("Eco tra i palazzi"), 140.0f, 12.0f, 20.0f, false), d (TRANS ("Eco di valle"), 1100.0f, 30.0f, 22.0f, false) };
     }
     if (k == Saturator)
     {

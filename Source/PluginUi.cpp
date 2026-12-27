@@ -39,8 +39,8 @@ public:
         g.setGradientFill (juce::ColourGradient (juce::Colours::transparentBlack, 0.0f, band.getY() - 10.0f, juce::Colours::black.withAlpha (0.8f), 0.0f, band.getBottom(), false));
         g.fillRect (band.withTop (band.getY() - 10.0f));
         g.setColour (juce::Colours::white);
-        g.setFont (juce::FontOptions (12.0f, on ? juce::Font::bold : juce::Font::plain));
-        g.drawFittedText (getButtonText(), band.toNearestInt().reduced (3, 0), juce::Justification::centred, 1, 0.8f);
+        g.setFont (juce::FontOptions (11.5f, on ? juce::Font::bold : juce::Font::plain));
+        g.drawFittedText (getButtonText(), band.toNearestInt().reduced (3, 0), juce::Justification::centred, 1, 0.7f);
         g.restoreState();
         g.setColour (on ? colour.brighter (0.3f) : juce::Colours::white.withAlpha (down ? 0.6f : 0.15f));
         g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 5.0f, on ? 2.5f : 1.0f);
@@ -131,7 +131,7 @@ BuiltinEditor::BuiltinEditor (BuiltinFx& f, std::atomic<bool>& byp, std::functio
     // tasti delle impostazioni pronte, in una o due righe
     const auto presets = BuiltinFx::presets (fx.getKind());
     const bool rooms = fx.getKind() == BuiltinFx::Reverb;   // gli ambienti hanno la foto
-    const int perRow = rooms ? 5 : presets.size() <= 4 ? juce::jmax (1, (int) presets.size()) : presets.size() == 6 ? 3 : presets.size() == 12 ? 6 : 5;
+    const int perRow = rooms ? 7 : presets.size() <= 4 ? juce::jmax (1, (int) presets.size()) : presets.size() == 6 ? 3 : presets.size() == 12 ? 6 : 5;
     const int presetH = rooms ? 62 : 28;
     constexpr int presetGap = 6;
     const int presetW = (inner - presetGap * (perRow - 1)) / perRow;

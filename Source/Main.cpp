@@ -5348,7 +5348,7 @@ private:
                 dryStart = juce::jmax (dryStart, std::abs (fx->getTailLengthSeconds() < seconds[pr.name] ? 1.0f : 0.0f));
             }
             std::cout << "     ambienti (secondi di coda): " << report.joinIntoString (", ") << std::endl;
-            expect (seconds.size() == 20 && seconds["Camera da letto"] < 0.8 && seconds["Soggiorno"] < 1.0 && seconds["Cucina"] < 1.0
+            expect (seconds.size() == 28 && seconds["Camera da letto"] < 0.8 && seconds["Soggiorno"] < 1.0 && seconds["Cucina"] < 1.0
                         && seconds["Bagno"] > seconds["Cucina"] && seconds["Teatro"] > seconds["Bagno"] && seconds["Chiesa"] > 2.0
                         && seconds["Cattedrale"] > seconds["Chiesa"] + 1.5 && seconds["Stadio"] > 2.0,
                     "riverbero: gli ambienti pronti hanno code in ordine di grandezza");
@@ -6621,7 +6621,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.77.0"; }
+    const juce::String getApplicationVersion() override { return "2.78.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override
