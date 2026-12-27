@@ -1,4 +1,5 @@
 #include "Model.h"
+#include "RoomTone.h"
 #include "BuiltinFx.h"
 #include "ToneMatch.h"
 #include "TrackIcons.h"
@@ -664,6 +665,89 @@ void Project::importFiles (juce::Array<juce::File> files, int trackId, int64_t s
                 changed();
             }
             if (done) done (errs);
+        };
+    });
+}
+
+bool Project::copyRoomTone (const Clip& c, int64_t a, int64_t b)
+{
+    if (c.asset == nullptr || c.asset->offline) return false;
+    a = juce::jmax (a, c.start);
+    b = juce::jmin (b, c.end());
+    const int64_t from = c.offset + a - c.start;
+    const int n = (int) juce::jmin<int64_t> (b - a, c.asset->length() - from);
+    if (n < (int) (1.5 * sampleRate)) return false;
+    auto tone = std::make_shared<RoomTone>();
+    tone->audio.setSize (c.asset->audio.getNumChannels(), n);
+    for (int ch = 0; ch < tone->audio.getNumChannels(); ++ch)
+    {
+        tone->audio.copyFrom (ch, 0, c.asset->audio, ch, (int) from, n);
+        const float mean = (float) ([&] { double s = 0.0; const float* r = tone->audio.getReadPointer (ch); for (int i = 0; i < n; ++i) s += r[i]; return s / n; })();
+        juce::FloatVectorOperations::add (tone->audio.getWritePointer (ch), -mean, n);
+    }
+    tone->audio.applyGain (juce::Decibels::decibelsToGain (c.gainDb));
+    tone->name = c.name.isNotEmpty() ? c.name : c.asset->name;
+    roomTone = tone;
+    return true;
+}
+
+void Project::pasteRoomTone (int64_t a, int64_t b, std::function<void (juce::String)> done)
+{
+    const auto tone = roomTone;
+    if (tone == nullptr || b <= a)
+    {
+        if (done) done (TRANS ("Prima copia un rumore ambientale da un tratto di traccia."));
+        return;
+    }
+    a = juce::jmax<int64_t> (0, a);
+    const double rate = sampleRate;
+    auto* fm = &formats;
+    const auto folder = mediaFolder ("Elaborati");
+    runAsync ([=, this]() -> std::function<void()>
+    {
+        setTask (TRANS ("Stendo il rumore ambientale"), 0.1f);
+        const auto bed = roomtone::makeBed (tone->audio, rate, b - a);
+        const auto file = folder.getNonexistentChildFile ("Ambiente " + juce::File::createLegalFileName (tone->name), ".wav", false);
+        juce::String err;
+        AssetPtr asset;
+        {
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::FileOutputStream> os (file.createOutputStream());
+            std::unique_ptr<juce::AudioFormatWriter> w;
+            if (os != nullptr) w.reset (wav.createWriterFor (os.get(), rate, (unsigned) bed.getNumChannels(), 24, {}, 0));
+            if (w == nullptr) err = TRANS ("Impossibile scrivere ") + file.getFullPathName();
+            else
+            {
+                os.release();
+                w->writeFromAudioSampleBuffer (bed, 0, bed.getNumSamples());
+                w.reset();
+                asset = loadAsset (*fm, file, rate, err);
+            }
+        }
+        setTask ({}, -1.0f);
+        return [=, this]
+        {
+            if (asset == nullptr) { if (done) done (err.isNotEmpty() ? err : TRANS ("Non riesco a creare il rumore ambientale.")); return; }
+            if (std::abs (rate - sampleRate) > 0.5) { if (done) done (TRANS ("La frequenza di campionamento e' cambiata durante l'operazione.")); return; }
+            beginEdit();
+            const int id = addTrackInternal();
+            if (auto* t = findTrack (id))
+            {
+                t->name = TRANS ("Ambiente: ") + tone->name;
+                Clip c;
+                c.id = nextClipId++;
+                c.asset = asset;
+                c.start = a;
+                c.length = asset->length();
+                c.name = t->name;
+                if (autoFadeMs > 0) c.fadeIn = c.fadeOut = juce::jmin (autoFadeSamples(), c.length / 4);
+                t->clips.push_back (c);
+                selection.clear();
+                selection.insert (c.id);
+            }
+            selectedTrackId = id;
+            changed();
+            if (done) done ({});
         };
     });
 }

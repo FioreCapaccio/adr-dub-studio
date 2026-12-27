@@ -854,6 +854,13 @@ public:
     // strumento Range: un intervallo di tempo su una o piu' tracce (indici di traccia first..last)
     struct Range { int64_t a = -1, b = -1; int first = -1, last = -1; bool valid() const noexcept { return b > a && first >= 0 && last >= first; } };
     Range range;
+    // rumore ambientale: il tratto di solo rumore di fondo copiato da una traccia (non si salva con la sessione) e la sua stesura su un'altra
+    struct RoomTone { juce::AudioBuffer<float> audio; juce::String name; };
+    std::shared_ptr<const RoomTone> roomTone;
+    /** Copia il rumore del tratto [a, b) (posizioni sulla timeline) del clip, con il suo guadagno e senza componente continua. Ritorna false se il tratto e' meno di 1,5 s. */
+    bool copyRoomTone (const Clip& c, int64_t a, int64_t b);
+    /** Stende il rumore copiato su una nuova traccia, da 'a' a 'b' (timeline): ripetuto con dissolvenze, senza stacchi. 'done' riceve l'errore (vuoto = fatto). */
+    void pasteRoomTone (int64_t a, int64_t b, std::function<void (juce::String)> done);
     void rangeSplit();                // divide i clip ai due bordi del range
     void rangeDelete (bool ripple);   // elimina l'audio nel range; con ripple chiude il vuoto sulle tracce del range
     /** Insert Silence / Remove Time: modifiche del tempo su TUTTE le tracce insieme a cue, marker, automazione e intervallo di esportazione.

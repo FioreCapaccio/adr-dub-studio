@@ -195,6 +195,9 @@ private:
     bool groupAll (int groupId, bool solo) const;   // tutte le tracce del gruppo mute / in solo
     void showClipMenu (int64_t clipId);
     void copyReverb (const Clip&);
+    void copyRoomTone (const Clip&);
+    /** Stende il rumore copiato su una nuova traccia lunga come il range scelto, come il clip dato, o come la traccia. */
+    void pasteRoomTone (int trackId, const Clip* clip);
     void showMarkerMenu (int markerId);
     void showExportBarMenu();
     void drawExportBar (juce::Graphics&);

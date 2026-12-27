@@ -1,0 +1,14 @@
+{
+ "it": [
+  [
+   "<p><b>Effetti su un singolo spezzone.</b>",
+   "<p><b>Copiare il rumore ambientale.</b> Porta il fondo di una scena su un'altra traccia, per far combaciare le registrazioni.</p><ol><li>Con lo strumento Range scegli un tratto di <b>solo rumore di fondo</b>, senza voce (meglio 5 secondi o più; sotto 1,5 secondi l'app avvisa).</li><li>Clic destro sullo spezzone, poi <b>Copia il rumore ambientale</b>.</li><li>Clic destro su un'altra traccia o su un suo spezzone, poi <b>Incolla il rumore ambientale (nuova traccia)</b>. Nasce una traccia «Ambiente: …» lunga come il range scelto, lo spezzone o la traccia di destinazione (su una traccia vuota, come la sessione). Il tratto si ripete con dissolvenze senza stacchi né cambi di livello; il volume si regola dalla nuova traccia.</li></ol><p>Il rumore copiato non si salva con la sessione (va ricopiato dopo aver riaperto il progetto); il fondo incollato è un file e resta. Gli ambienti del Riverbero da Palestra a Hangar hanno ora meno riverbero rispetto alla voce.</p><p><b>Effetti su un singolo spezzone.</b>"
+  ]
+ ],
+ "en": [
+  [
+   "<p><b>Effects on a single clip.</b>",
+   "<p><b>Copying the ambient noise.</b> Takes the background of one scene to another track, to make recordings match.</p><ol><li>With the Range tool pick a part with <b>background noise only</b>, no voices (5 seconds or more is best; under 1.5 seconds the app warns you).</li><li>Right-click the clip, then <b>Copy the ambient noise</b>.</li><li>Right-click another track or one of its clips, then <b>Paste the ambient noise (new track)</b>. An \"Ambience: ...\" track is created, as long as the chosen range, clip or destination track (on an empty track, as long as the session). The part repeats with crossfades, with no jumps or level changes; adjust the volume from the new track.</li></ol><p>The copied noise is not saved with the session (copy it again after reopening the project); the pasted background is a file and stays. The Reverb rooms from Gym to Hangar now have less reverb relative to the voice.</p><p><b>Effects on a single clip.</b>"
+  ]
+ ]
+}

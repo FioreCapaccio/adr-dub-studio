@@ -11,6 +11,7 @@
 #include "TimeStretch.h"
 #include "ExportEngine.h"
 #include "RoomData.h"
+#include "RoomTone.h"
 #include "BuiltinFx.h"
 #include "PluginUi.h"
 #include "SpectrumView.h"
@@ -5355,6 +5356,8 @@ private:
             expect (roomDb["Campo aperto"] < -35.0 && roomDb["Spiaggia"] < -35.0 && roomDb["Parco"] < -30.0 && roomDb["Bosco"] < -25.0
                         && roomDb["Montagna"] < -20.0 && roomDb["Cortile"] < roomDb["Cantina"] - 3.0 && roomDb["Campo aperto"] < roomDb["Camera da letto"] - 20.0,
                     "ambienti esterni: il riverbero e' appena percettibile (campo " + juce::String (roomDb["Campo aperto"], 1) + " dB, spiaggia " + juce::String (roomDb["Spiaggia"], 1) + " dB)");
+            expect (roomDb["Palestra"] < -5.0 && roomDb["Tunnel"] < -5.0 && roomDb["Sala concerti"] < -6.0 && roomDb["Chiesa"] < -5.0 && roomDb["Parcheggio"] < -5.0 && roomDb["Hangar"] < -5.0
+                        && roomDb["Hangar"] > roomDb["Cortile"] + 5.0, "ambienti grandi: il riverbero non copre la voce (palestra " + juce::String (roomDb["Palestra"], 1) + " dB, hangar " + juce::String (roomDb["Hangar"], 1) + " dB)");
             expect (seconds.size() == 28 && seconds["Camera da letto"] < 0.8 && seconds["Soggiorno"] < 1.0 && seconds["Cucina"] < 1.0
                         && seconds["Bagno"] > seconds["Cucina"] && seconds["Teatro"] > seconds["Bagno"] && seconds["Chiesa"] > 2.0
                         && seconds["Cattedrale"] > seconds["Chiesa"] + 1.5 && seconds["Stadio"] > 2.0,
@@ -5610,6 +5613,38 @@ private:
                 if (auto made = FX::create (d); made == nullptr || made->getKind() != (FX::Kind) k) bad.add ("ritrova " + juce::String (k));
             }
             expect (bad.isEmpty(), "effetti integrati: ognuno ha id, nome, sigla e si ritrova dalla descrizione (" + bad.joinIntoString (", ") + ")");
+        }
+
+        // rumore ambientale: copiato da un tratto e steso su una nuova traccia, senza stacchi ne' cambi di livello
+        {
+            juce::Random rnd (7);
+            auto src = std::make_shared<fc::Asset>();
+            src->audio.setSize (2, 5 * 48000);
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < src->audio.getNumSamples(); ++i) src->audio.setSample (c, i, 0.02f * (rnd.nextFloat() * 2.0f - 1.0f) + 0.01f);   // rumore con un po' di continua
+            fc::Project p (formats, sr);
+            p.newSession (false);
+            p.addTrack();
+            fc::Clip clip;
+            clip.id = 1; clip.asset = src; clip.length = src->length();
+            p.edit().tracks[0].clips = { clip };
+            expect (! p.copyRoomTone (p.getSession().tracks[0].clips[0], 48000, 48000 * 2), "rumore ambientale: un tratto di 1 s e' troppo corto per ripetersi");
+            expect (p.copyRoomTone (p.getSession().tracks[0].clips[0], 0, 4 * 48000) && p.roomTone != nullptr && p.roomTone->audio.getNumSamples() == 4 * 48000
+                        && p.roomTone->audio.getNumChannels() == 2 && std::abs (p.roomTone->audio.getRMSLevel (0, 0, 4 * 48000)) > 0.005f,
+                    "rumore ambientale: il tratto copiato ha la durata e i canali scelti");
+            double mean = 0.0;
+            for (int i = 0; i < p.roomTone->audio.getNumSamples(); ++i) mean += p.roomTone->audio.getSample (0, i);
+            expect (std::abs (mean / p.roomTone->audio.getNumSamples()) < 1.0e-4, "rumore ambientale: via la componente continua");
+            const int64_t len = 23 * 48000 + 123;
+            const auto bed = fc::roomtone::makeBed (p.roomTone->audio, sr, len);
+            double worst = 0.0, best = 1.0e9;
+            for (int64_t at = 0; at + 24000 <= len; at += 24000)   // mezzo secondo per volta: nessun buco ne' rialzo sulle giunture
+            {
+                const double r = bed.getRMSLevel (0, (int) at, 24000);
+                worst = juce::jmax (worst, r); best = juce::jmin (best, r);
+            }
+            expect (bed.getNumSamples() == len && bed.getNumChannels() == 2 && 20.0 * std::log10 (worst / best) < 1.0,
+                    "rumore ambientale: steso su " + juce::String (len) + " campioni con livello costante (" + juce::String (20.0 * std::log10 (worst / best), 2) + " dB di differenza)");
         }
 
         // fondo esterno: da solo si sente senza clippare, ogni elemento aggiunge qualcosa, riparte uguale a ogni reset
@@ -6367,7 +6402,32 @@ private:
             expect (t != nullptr && t->clips.size() == 1 && t->clips[0].fadeIn == 12000 && t->clips[0].fadeOut == 28800,
                     "take registrata: fade-in 250 ms e fade-out 600 ms dalle Impostazioni");
             project->takeFadeInMs = project->takeFadeOutMs = 0;
-            stepPunch ([this] { stepVideo(); });
+            stepPunch ([this] { stepRoomTone ([this] { stepVideo(); }); });
+        });
+    }
+
+    // rumore ambientale incollato su una nuova traccia (lavoro in un thread: si attende la fine con una continuazione)
+    void stepRoomTone (std::function<void()> next)
+    {
+        auto p = std::make_shared<fc::Project> (formats, 48000.0);
+        p->newSession (false);
+        p->addTrack();
+        auto src = std::make_shared<fc::Asset>();
+        src->audio.setSize (1, 4 * 48000);
+        juce::Random rnd (3);
+        for (int i = 0; i < src->audio.getNumSamples(); ++i) src->audio.setSample (0, i, 0.02f * (rnd.nextFloat() * 2.0f - 1.0f));
+        fc::Clip clip;
+        clip.id = 1; clip.asset = src; clip.length = src->length();
+        p->edit().tracks[0].clips = { clip };
+        expect (p->copyRoomTone (p->getSession().tracks[0].clips[0], 0, 4 * 48000), "rumore ambientale: copia del tratto");
+        p->pasteRoomTone (48000, 48000 + 6 * 48000, [this, p, next] (juce::String error)
+        {
+            const auto& tracks = p->getSession().tracks;
+            const bool placed = error.isEmpty() && tracks.size() == 2 && tracks[1].clips.size() == 1 && tracks[1].clips[0].start == 48000
+                                && tracks[1].clips[0].length == 6 * 48000 && tracks[1].clips[0].asset->numChannels() == 1 && tracks[1].name.startsWith (TRANS ("Ambiente: "));
+            expect (placed, "rumore ambientale: incollato su una nuova traccia, lunga come il tratto richiesto, con gli stessi canali (" + error + ")");
+            if (placed) tracks[1].clips[0].asset->file.deleteFile();
+            next();
         });
     }
 
@@ -6680,7 +6740,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.81.0"; }
+    const juce::String getApplicationVersion() override { return "2.82.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override

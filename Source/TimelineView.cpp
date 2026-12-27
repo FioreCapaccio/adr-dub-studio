@@ -3293,6 +3293,7 @@ void TimelineView::showTrackMenu (int trackId)
         }
         m.addItem (16, TRANS ("Mostra le corsie dei take (Lanes)"), true, project.findTrack (trackId) != nullptr && project.findTrack (trackId)->showLanes);
         m.addItem (17, TRANS ("Livella il volume (automazione)..."));
+        m.addItem (900, TRANS ("Incolla il rumore ambientale (nuova traccia)"), project.roomTone != nullptr);
         m.addItem (15, project.findTrack (trackId) != nullptr && project.findTrack (trackId)->frozen != nullptr ? TRANS ("Scongela la traccia (Unfreeze)") : TRANS ("Congela la traccia (Freeze: rende EQ, compressore e plug-in)"));
         {
             juce::PopupMenu groups;
@@ -3329,6 +3330,7 @@ void TimelineView::showTrackMenu (int trackId)
         auto& p = safe->project;
         if (r == 1) safe->renameTrackDialog (trackId);
         else if (r == 2) p.removeTrack (trackId);
+        else if (r == 900) safe->pasteRoomTone (trackId, nullptr);
         else if (r == 3) p.addTrack();
         else if (r == 4 && safe->onImportRequested) safe->onImportRequested();
         else if (r == 5) safe->fitTrackHeights();
@@ -3397,6 +3399,48 @@ void TimelineView::copyReverb (const Clip& c)
                   : juce::String (TRANS ("Qui non si riesce a misurare un riverbero. Serve un tratto con diverse frasi seguite da brevi pause, senza musica; se la voce e' asciutta non c'e' niente da copiare.")));
 }
 
+void TimelineView::copyRoomTone (const Clip& c)
+{
+    if (c.asset == nullptr) return;
+    int ti = -1;
+    project.findClip (c.id, &ti);
+    int64_t a = c.start, b = c.end();
+    const auto& rg = project.range;
+    if (rg.valid() && ti >= rg.first && ti <= rg.last && rg.a < b && rg.b > a) { a = juce::jmax (a, rg.a); b = juce::jmin (b, rg.b); }
+    const bool ok = project.copyRoomTone (c, a, b);
+    const auto name = c.name.isNotEmpty() ? c.name : c.asset->name;
+    juce::AlertWindow::showMessageBoxAsync (ok ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon, TRANS ("Copia il rumore ambientale"),
+        ok ? TRANS ("Rumore ambientale copiato da ") + name + " (" + juce::String ((double) (b - a) / project.getSampleRate(), 1) + " s)\n\n"
+                 + TRANS ("Ora clic destro su un'altra traccia o su un suo spezzone > Incolla il rumore ambientale: viene creata una nuova traccia con il fondo, lunga come la destinazione.")
+           : juce::String (TRANS ("Il tratto e' troppo corto: servono almeno 1,5 secondi di solo rumore di fondo, senza voce. Con lo strumento Range scegli un tratto piu' lungo (meglio 5 secondi o piu') e riprova.")));
+}
+
+void TimelineView::pasteRoomTone (int trackId, const Clip* clip)
+{
+    const int ti = project.trackIndexForId (trackId);
+    if (ti < 0 || project.roomTone == nullptr) return;
+    int64_t a = 0, b = 0;
+    const auto& rg = project.range;
+    if (rg.valid() && ti >= rg.first && ti <= rg.last) { a = rg.a; b = rg.b; }
+    else if (clip != nullptr) { a = clip->start; b = clip->end(); }
+    else
+    {
+        bool any = false;
+        for (auto& c : project.getSession().tracks[(size_t) ti].clips)
+            if (! c.rejected) { a = any ? juce::jmin (a, c.start) : c.start; b = juce::jmax (b, c.end()); any = true; }
+        if (! any) for (auto& t : project.getSession().tracks) for (auto& c : t.clips) b = juce::jmax (b, c.end());   // traccia vuota: quanto dura la sessione
+    }
+    if (b <= a)
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, TRANS ("Incolla il rumore ambientale"), TRANS ("Non c'e' un tratto da riempire: scegli un range o uno spezzone."));
+        return;
+    }
+    project.pasteRoomTone (a, b, [] (juce::String err)
+    {
+        if (err.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, TRANS ("Incolla il rumore ambientale"), err);
+    });
+}
+
 void TimelineView::showClipMenu (int64_t clipId)
 {
     juce::PopupMenu m;
@@ -3437,6 +3481,8 @@ void TimelineView::showClipMenu (int64_t clipId)
         }
         m.addSubMenu (TRANS ("Effetti sullo spezzone"), fxMenu);
         m.addItem (90, TRANS ("Copia il riverbero"), cl->asset != nullptr && ! cl->asset->offline);
+        m.addItem (91, TRANS ("Copia il rumore ambientale"), cl->asset != nullptr && ! cl->asset->offline);
+        m.addItem (92, TRANS ("Incolla il rumore ambientale (nuova traccia)"), project.roomTone != nullptr);
     }
     m.addItem (12, TRANS ("Unisci i clip selezionati (JOIN)"), project.joinableGroups (project.selection) > 0);
     {
@@ -3479,6 +3525,14 @@ void TimelineView::showClipMenu (int64_t clipId)
         if (r == 90)
         {
             if (c != nullptr) safe->copyReverb (*c);
+            return;
+        }
+        if (r == 91 || r == 92)
+        {
+            int ti = -1;
+            p.findClip (clipId, &ti);
+            if (c != nullptr && r == 91) safe->copyRoomTone (*c);
+            else if (c != nullptr && ti >= 0) safe->pasteRoomTone (p.getSession().tracks[(size_t) ti].id, c);
             return;
         }
         switch (r)
