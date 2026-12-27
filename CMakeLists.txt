@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(ArotronStudio VERSION 2.76.0 LANGUAGES C CXX)
+project(ArotronStudio VERSION 2.77.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -52,8 +52,8 @@ endif()
 juce_add_gui_app(ArotronStudio
     ${_adr_wv2}
     PRODUCT_NAME "ADR Dub Studio"
-    VERSION 2.76.0
-    BUNDLE_VERSION 2.76.0
+    VERSION 2.77.0
+    BUNDLE_VERSION 2.77.0
     COMPANY_NAME "Arotron"
     BUNDLE_ID "com.arotron.studio"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
@@ -77,6 +77,9 @@ target_link_libraries(ArotronStudio PRIVATE ArotronManual)
 # condizioni d'uso (testo del contratto, italiano e inglese)
 juce_add_binary_data(ArotronEula NAMESPACE EulaData HEADER_NAME EulaData.h SOURCES Resources/eula/eula_it.txt Resources/eula/eula_en.txt Resources/legal/THIRD_PARTY_LICENSES.txt)
 target_link_libraries(ArotronStudio PRIVATE ArotronEula)
+file(GLOB ROOM_PHOTOS "${CMAKE_CURRENT_SOURCE_DIR}/Resources/rooms/room_*.jpg")
+juce_add_binary_data(ArotronRooms NAMESPACE RoomData HEADER_NAME RoomData.h SOURCES ${ROOM_PHOTOS})
+target_link_libraries(ArotronStudio PRIVATE ArotronRooms)
 
 target_sources(ArotronStudio PRIVATE
     Source/Main.cpp
@@ -176,7 +179,7 @@ target_compile_definitions(ArotronStudio PRIVATE
     ADR_ARA=$<BOOL:${ADR_ARA_SDK}>
     JUCE_MODAL_LOOPS_PERMITTED=0
     JUCE_APPLICATION_NAME_STRING="ADR Dub Studio"
-    JUCE_APPLICATION_VERSION_STRING="2.76.0")
+    JUCE_APPLICATION_VERSION_STRING="2.77.0")
 
 if(ADR_FFMPEG_VIDEO)
     target_compile_definitions(ArotronStudio PRIVATE ADR_FFMPEG_VIDEO=1)

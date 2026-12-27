@@ -1,4 +1,5 @@
 #include "PluginUi.h"
+#include "RoomData.h"
 
 namespace fc
 {
@@ -11,6 +12,44 @@ juce::Colour kindColour (BuiltinFx::Kind k)
     static const int idx[BuiltinFx::numKinds] = { 4, 1, 3, 5, 6, 2, 0, 7, 6, 1, 3, 4, 2, 6 };   // dalla palette delle tracce
     return trackPalette[idx[k]];
 }
+
+/** Tasto di un ambiente del Riverbero: la foto con il nome in basso. */
+class RoomTile : public juce::TextButton
+{
+public:
+    RoomTile (const juce::String& name, int index, juce::Colour accent) : juce::TextButton (name), colour (accent)
+    {
+        int size = 0;
+        if (const auto* data = RoomData::getNamedResource (("room_" + juce::String (index).paddedLeft ('0', 2) + "_jpg").toRawUTF8(), size))
+            photo = juce::ImageFileFormat::loadFrom (data, (size_t) size);
+        setClickingTogglesState (false);
+    }
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (1.0f);
+        juce::Path clip;
+        clip.addRoundedRectangle (r, 5.0f);
+        g.saveState();
+        g.reduceClipRegion (clip);
+        if (photo.isValid()) g.drawImage (photo, r, juce::RectanglePlacement::fillDestination | juce::RectanglePlacement::centred);
+        else g.fillAll (juce::Colours::darkgrey);
+        const bool on = getToggleState();
+        if (! on) { g.setColour (juce::Colours::black.withAlpha (over ? 0.05f : 0.25f)); g.fillRect (r); }   // le altre si abbassano un poco
+        const auto band = r.removeFromBottom (18.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::transparentBlack, 0.0f, band.getY() - 10.0f, juce::Colours::black.withAlpha (0.8f), 0.0f, band.getBottom(), false));
+        g.fillRect (band.withTop (band.getY() - 10.0f));
+        g.setColour (juce::Colours::white);
+        g.setFont (juce::FontOptions (12.0f, on ? juce::Font::bold : juce::Font::plain));
+        g.drawFittedText (getButtonText(), band.toNearestInt().reduced (3, 0), juce::Justification::centred, 1, 0.8f);
+        g.restoreState();
+        g.setColour (on ? colour.brighter (0.3f) : juce::Colours::white.withAlpha (down ? 0.6f : 0.15f));
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 5.0f, on ? 2.5f : 1.0f);
+    }
+
+private:
+    juce::Image photo;
+    juce::Colour colour;
+};
 } // namespace
 
 //==============================================================================
@@ -91,12 +130,14 @@ BuiltinEditor::BuiltinEditor (BuiltinFx& f, std::atomic<bool>& byp, std::functio
 
     // tasti delle impostazioni pronte, in una o due righe
     const auto presets = BuiltinFx::presets (fx.getKind());
-    const int perRow = presets.size() <= 4 ? juce::jmax (1, (int) presets.size()) : presets.size() == 6 ? 3 : presets.size() == 12 ? 6 : 5;
-    constexpr int presetH = 28, presetGap = 6;
+    const bool rooms = fx.getKind() == BuiltinFx::Reverb;   // gli ambienti hanno la foto
+    const int perRow = rooms ? 5 : presets.size() <= 4 ? juce::jmax (1, (int) presets.size()) : presets.size() == 6 ? 3 : presets.size() == 12 ? 6 : 5;
+    const int presetH = rooms ? 62 : 28;
+    constexpr int presetGap = 6;
     const int presetW = (inner - presetGap * (perRow - 1)) / perRow;
     for (int i = 0; i < (int) presets.size(); ++i)
     {
-        auto* b = presetButtons.add (new juce::TextButton (presets[(size_t) i].name));
+        auto* b = presetButtons.add (rooms ? new RoomTile (presets[(size_t) i].name, i, kindColour (fx.getKind())) : new juce::TextButton (presets[(size_t) i].name));
         b->setColour (juce::TextButton::buttonOnColourId, kindColour (fx.getKind()).darker (0.35f));
         b->setBounds (margin + (i % perRow) * (presetW + presetGap), y + (i / perRow) * (presetH + presetGap), presetW, presetH);
         b->onClick = [this, values = presets[(size_t) i].values]

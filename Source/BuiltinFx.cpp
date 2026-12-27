@@ -320,16 +320,27 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
         {
             return Preset { std::move (name), { { "size", size }, { "damp", damp }, { "width", width }, { "mix", mix }, { "pre", pre } } };
         };
-        return { room (TRANS ("Cucina"),          0.12f, 0.25f, 0.6f, 45.0f,   2.0f),
+        // l'ordine e' quello delle foto Resources/rooms/room_NN.jpg
+        return { room (TRANS ("Camera da letto"), 0.0f,  1.0f,  0.7f, 28.0f,   3.0f),
                  room (TRANS ("Soggiorno"),       0.08f, 0.75f, 0.8f, 35.0f,   5.0f),
-                 room (TRANS ("Camera da letto"), 0.0f,  1.0f,  0.7f, 28.0f,   3.0f),
+                 room (TRANS ("Cucina"),          0.12f, 0.25f, 0.6f, 45.0f,   2.0f),
+                 room (TRANS ("Aula magna"),      0.35f, 0.5f,  0.9f, 36.0f,  15.0f),
                  room (TRANS ("Bagno"),           0.38f, 0.1f,  0.6f, 48.0f,   1.0f),
+                 room (TRANS ("Cantina"),         0.46f, 0.2f,  0.7f, 42.0f,  12.0f),
                  room (TRANS ("Corridoio"),       0.55f, 0.35f, 0.3f, 42.0f,  10.0f),
+                 room (TRANS ("Cinema"),          0.60f, 0.85f, 1.0f, 30.0f,  15.0f),
                  room (TRANS ("Garage"),          0.64f, 0.2f,  0.9f, 40.0f,  14.0f),
                  room (TRANS ("Teatro"),          0.72f, 0.6f,  1.0f, 32.0f,  22.0f),
+                 room (TRANS ("Cappella"),        0.68f, 0.3f,  0.9f, 42.0f,  18.0f),
+                 room (TRANS ("Magazzino"),       0.76f, 0.15f, 1.0f, 38.0f,  26.0f),
+                 room (TRANS ("Palestra"),        0.80f, 0.25f, 1.0f, 40.0f,  30.0f),
+                 room (TRANS ("Tunnel"),          0.82f, 0.05f, 0.4f, 40.0f,  20.0f),
+                 room (TRANS ("Sala concerti"),   0.78f, 0.65f, 1.0f, 33.0f,  32.0f),
                  room (TRANS ("Chiesa"),          0.85f, 0.45f, 1.0f, 40.0f,  35.0f),
-                 room (TRANS ("Cattedrale"),      0.95f, 0.35f, 1.0f, 36.0f,  60.0f),
-                 room (TRANS ("Stadio"),          0.89f, 0.7f,  1.0f, 36.0f, 130.0f) };
+                 room (TRANS ("Parcheggio"),      0.87f, 0.15f, 0.9f, 38.0f,  40.0f),
+                 room (TRANS ("Hangar"),          0.90f, 0.2f,  1.0f, 38.0f,  55.0f),
+                 room (TRANS ("Stadio"),          0.89f, 0.7f,  1.0f, 36.0f, 130.0f),
+                 room (TRANS ("Cattedrale"),      0.95f, 0.35f, 1.0f, 36.0f,  60.0f) };
     }
     if (k == Scene)
     {

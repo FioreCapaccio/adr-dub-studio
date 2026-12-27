@@ -840,6 +840,9 @@ SOFTWARE.
 
 ==============================================================================
 
+- The room photos of the Reverb presets are reduced views of HDRI panoramas from Poly Haven (polyhaven.com),
+  published under the CC0 licence (public domain) by Greg Zaal and other authors; no attribution is required.
+  Le foto degli ambienti del Riverbero sono viste ridotte di panorami HDRI di Poly Haven (CC0, pubblico dominio).
 - The "Default 5" theme uses the colours of the default theme of REAPER (Cockos Incorporated). REAPER
   is a trademark of Cockos Incorporated; ADR Dub Studio is not affiliated with Cockos.
   Il tema "Default 5" usa i colori del tema predefinito di REAPER (Cockos Incorporated).
