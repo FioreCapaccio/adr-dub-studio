@@ -354,15 +354,16 @@ std::vector<BuiltinFx::Preset> BuiltinFx::presets (Kind k)
                  room (TRANS ("Hangar"),          0.90f, 0.2f,  1.0f, 38.0f,  55.0f),
                  room (TRANS ("Stadio"),          0.89f, 0.7f,  1.0f, 36.0f, 130.0f),
                  room (TRANS ("Cattedrale"),      0.95f, 0.35f, 1.0f, 36.0f,  60.0f),
-                 // esterni: quasi niente stanza, solo un poco di aria e di rimando dai muri o dalle piante
-                 room (TRANS ("Spiaggia"),        0.10f, 1.0f,  0.4f, 10.0f,   0.0f),
-                 room (TRANS ("Campo aperto"),    0.20f, 0.85f, 0.6f, 12.0f,   5.0f),
-                 room (TRANS ("Montagna"),        0.70f, 0.8f,  1.0f, 20.0f, 180.0f),
-                 room (TRANS ("Bosco"),           0.30f, 0.95f, 1.0f, 18.0f,  10.0f),
-                 room (TRANS ("Parco"),           0.25f, 0.7f,  0.9f, 14.0f,  20.0f),
-                 room (TRANS ("Cortile"),         0.50f, 0.4f,  0.8f, 26.0f,  30.0f),
-                 room (TRANS ("Strada"),          0.60f, 0.35f, 0.6f, 24.0f,  45.0f),
-                 room (TRANS ("Vicolo"),          0.40f, 0.25f, 0.3f, 30.0f,  15.0f) };
+                 // esterni: la stanza non c'e'. Il riverbero e' una traccia appena percettibile (campo e spiaggia sotto -35 dB rispetto alla voce),
+                 // solo cortile, strada e vicolo hanno muri che rimandano
+                 room (TRANS ("Spiaggia"),        0.10f, 1.0f,  0.4f,  1.5f,   0.0f),
+                 room (TRANS ("Campo aperto"),    0.10f, 1.0f,  0.6f,  1.3f,   5.0f),
+                 room (TRANS ("Montagna"),        0.50f, 0.8f,  1.0f,  5.0f, 180.0f),
+                 room (TRANS ("Bosco"),           0.30f, 0.95f, 1.0f,  3.0f,  10.0f),
+                 room (TRANS ("Parco"),           0.25f, 0.7f,  0.9f,  2.1f,  20.0f),
+                 room (TRANS ("Cortile"),         0.50f, 0.4f,  0.8f, 10.0f,  30.0f),
+                 room (TRANS ("Strada"),          0.60f, 0.35f, 0.6f,  7.0f,  45.0f),
+                 room (TRANS ("Vicolo"),          0.40f, 0.25f, 0.3f, 15.0f,  15.0f) };
     }
     if (k == Scene)
     {

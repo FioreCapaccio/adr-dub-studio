@@ -5318,7 +5318,7 @@ private:
                   "riverbero: coda presente (" + juce::String (tail, 4) + "), con mix 0 passa solo il secco"); }
 
         {   // ambienti pronti: i piccoli hanno code corte, chiesa e cattedrale lunghe, lo stadio risponde in ritardo
-            std::map<juce::String, double> seconds;
+            std::map<juce::String, double> seconds, roomDb;
             juce::StringArray report;
             float early = 0.0f, dryStart = 0.0f;
             for (auto& pr : FX::presets (FX::Reverb))
@@ -5343,11 +5343,18 @@ private:
                     if (left < total * std::pow (10.0, -2.5)) i25 = i;
                 }
                 seconds[pr.name] = 3.0 * (i25 - i5) / sr;
-                report.add (pr.name + " " + juce::String (seconds[pr.name], 2));
+                double mixPct = 0.0;
+                for (auto& v : pr.values) if (juce::String (v.first) == "mix") mixPct = v.second;
+                const double direct = 1.0 - mixPct * 0.01;   // stanza contro diretto: sotto circa -25 dB non si sente come ambiente
+                roomDb[pr.name] = 10.0 * std::log10 (total / (direct * direct) + 1.0e-12);
+                report.add (pr.name + " " + juce::String (seconds[pr.name], 2) + "s " + juce::String (10.0 * std::log10 (total / (direct * direct) + 1.0e-12), 1) + "dB");
                 if (pr.name == "Stadio") early = peak (r, 4800, 4800 + 6000);
                 dryStart = juce::jmax (dryStart, std::abs (fx->getTailLengthSeconds() < seconds[pr.name] ? 1.0f : 0.0f));
             }
             std::cout << "     ambienti (secondi di coda): " << report.joinIntoString (", ") << std::endl;
+            expect (roomDb["Campo aperto"] < -35.0 && roomDb["Spiaggia"] < -35.0 && roomDb["Parco"] < -30.0 && roomDb["Bosco"] < -25.0
+                        && roomDb["Montagna"] < -20.0 && roomDb["Cortile"] < roomDb["Cantina"] - 3.0 && roomDb["Campo aperto"] < roomDb["Camera da letto"] - 20.0,
+                    "ambienti esterni: il riverbero e' appena percettibile (campo " + juce::String (roomDb["Campo aperto"], 1) + " dB, spiaggia " + juce::String (roomDb["Spiaggia"], 1) + " dB)");
             expect (seconds.size() == 28 && seconds["Camera da letto"] < 0.8 && seconds["Soggiorno"] < 1.0 && seconds["Cucina"] < 1.0
                         && seconds["Bagno"] > seconds["Cucina"] && seconds["Teatro"] > seconds["Bagno"] && seconds["Chiesa"] > 2.0
                         && seconds["Cattedrale"] > seconds["Chiesa"] + 1.5 && seconds["Stadio"] > 2.0,
@@ -5565,7 +5572,9 @@ private:
                 for (auto& pr : list) outs.push_back (render ((FX::Kind) k, pr));
                 for (size_t i = 0; i < list.size(); ++i)
                 {
-                    const bool transparent = list[i].name == TRANS ("Naturale") || list[i].name == TRANS ("Piatta");
+                    const bool nearDry = (FX::Kind) k == FX::Reverb && (list[i].name == TRANS ("Spiaggia") || list[i].name == TRANS ("Campo aperto") || list[i].name == TRANS ("Montagna")
+                                                                       || list[i].name == TRANS ("Bosco") || list[i].name == TRANS ("Parco"));   // esterni: volutamente quasi asciutti (livello provato sopra)
+                    const bool transparent = nearDry || list[i].name == TRANS ("Naturale") || list[i].name == TRANS ("Piatta");
                     if (! transparent && diffDb (outs[i], voice) < -22.0) flat.add (FX::kindName ((FX::Kind) k) + ": " + list[i].name + " non cambia la voce");
                     for (size_t j = 0; j < i; ++j)
                         if (diffDb (outs[i], outs[j]) < -30.0 && ! (transparent && diffDb (outs[j], voice) < -26.0))
@@ -6657,7 +6666,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.79.0"; }
+    const juce::String getApplicationVersion() override { return "2.80.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override
