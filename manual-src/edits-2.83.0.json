@@ -1,0 +1,14 @@
+{
+ "it": [
+  [
+   "Gli ambienti del Riverbero da Palestra a Hangar hanno ora meno riverbero rispetto alla voce.",
+   "Gli ambienti del Riverbero hanno ora un riverbero che non copre la voce (al massimo circa −5 dB rispetto al diretto); gli esterni ne hanno appena una traccia."
+  ]
+ ],
+ "en": [
+  [
+   "The Reverb rooms from Gym to Hangar now have less reverb relative to the voice.",
+   "The Reverb rooms now have reverb that does not cover the voice (at most about −5 dB relative to the direct sound); the outdoor ones have barely a trace."
+  ]
+ ]
+}

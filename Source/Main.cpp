@@ -5358,6 +5358,11 @@ private:
                     "ambienti esterni: il riverbero e' appena percettibile (campo " + juce::String (roomDb["Campo aperto"], 1) + " dB, spiaggia " + juce::String (roomDb["Spiaggia"], 1) + " dB)");
             expect (roomDb["Palestra"] < -5.0 && roomDb["Tunnel"] < -5.0 && roomDb["Sala concerti"] < -6.0 && roomDb["Chiesa"] < -5.0 && roomDb["Parcheggio"] < -5.0 && roomDb["Hangar"] < -5.0
                         && roomDb["Hangar"] > roomDb["Cortile"] + 5.0, "ambienti grandi: il riverbero non copre la voce (palestra " + juce::String (roomDb["Palestra"], 1) + " dB, hangar " + juce::String (roomDb["Hangar"], 1) + " dB)");
+            {
+                juce::StringArray wet;
+                for (auto& [name, db] : roomDb) if (db > -4.5) wet.add (name + " " + juce::String (db, 1) + " dB");
+                expect (wet.isEmpty(), "ambienti: in nessuno la stanza supera -4,5 dB rispetto alla voce (" + wet.joinIntoString (", ") + ")");
+            }
             expect (seconds.size() == 28 && seconds["Camera da letto"] < 0.8 && seconds["Soggiorno"] < 1.0 && seconds["Cucina"] < 1.0
                         && seconds["Bagno"] > seconds["Cucina"] && seconds["Teatro"] > seconds["Bagno"] && seconds["Chiesa"] > 2.0
                         && seconds["Cattedrale"] > seconds["Chiesa"] + 1.5 && seconds["Stadio"] > 2.0,
@@ -6740,7 +6745,7 @@ class StudioApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "ADR Dub Studio"; }
-    const juce::String getApplicationVersion() override { return "2.82.0"; }
+    const juce::String getApplicationVersion() override { return "2.83.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String& commandLine) override
